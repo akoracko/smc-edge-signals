@@ -72,7 +72,7 @@ jobs:
         env: { TG: '${{ secrets.TG_BOT_TOKEN }}' }
         run: |
           mkdir -p ~/.smc && umask 077 && printf '%s' "$TG" > ~/.smc/token
-          P=$(curl -s "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAMZaxgJUSD6GcoaWxnO-TjER9zVcEwAAqAhAAKfF8FQYEKqkmJdXlc9BA" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
+          P=$(curl -s "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAMdaxgNM_UIYv9NyDJujrQHSlJGUzAAAqchAAKfF8FQfDNrAAGoAX5PPQQ" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
           curl -s -o /tmp/e.tgz "https://api.telegram.org/file/bot$TG/$P"
           sudo tar xzf /tmp/e.tgz -C / && sudo chown -R "$USER" /home/claude
           ls /home/claude/smc/dax_run.py /home/claude/smc/gold_london_run.py
