@@ -106,7 +106,8 @@ jobs:
           r=json.load(open(f[-1])); print(r)
           if r.get('result')=='no setup' and not r.get('signal'):
               T=open(os.path.expanduser('~/.smc/token')).read().strip()
-              txt="No trades for this session.\n\nWe stay patient. We only execute when there's an A+ setup."
+              lab={'gbpjpy':'London','nas100':'New York','gold':'Asia'}[os.environ['SESSION']]
+              txt=f"No trades for this session ({lab}).\n\nWe stay patient. We only execute when there's an A+ setup."
               d=urllib.parse.urlencode({'chat_id':'-1005637231272','text':txt}).encode()
               print(urllib.request.urlopen(f'https://api.telegram.org/bot{T}/sendMessage',d).read()[:200])
           PY
