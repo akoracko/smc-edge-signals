@@ -1,6 +1,6 @@
 name: SMC Edge signals
 
-# Runs every SMC Edge signal session on GitHub's servers (no PC, no Claude usage). Engine v15 (8 Dec 2026).
+# Runs every SMC Edge signal session on GitHub's servers (no PC, no Claude usage). Engine v15.1 (8 Dec 2026).
 # The strategy engine is NOT in this repo: it is downloaded at run time from Telegram with the secret bot token.
 #   ASIA     22:35 UK  Gold Tokyo-open ORB (Mon–Thu nights)
 #   LONDON   06:35 UK  GBPJPY + GER40 Frankfurt-open ORB + Gold London-open ORB (run side by side, Mon–Fri)
@@ -67,12 +67,12 @@ jobs:
         if: steps.pick.outputs.session != ''
         with: { python-version: '3.12' }
 
-      - name: Install engine v15 (downloaded from Telegram, token is a secret)
+      - name: Install engine v15.1 (downloaded from Telegram, token is a secret)
         if: steps.pick.outputs.session != ''
         env: { TG: '${{ secrets.TG_BOT_TOKEN }}' }
         run: |
           mkdir -p ~/.smc && umask 077 && printf '%s' "$TG" > ~/.smc/token
-          P=$(curl -s "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAMXaxf9SK2TEa346EqofoI6gn-c35wAAo8hAAKfF8FQ5eSoRSIKqq89BA" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
+          P=$(curl -s "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAMYaxgHcH3tTEWjGsRZ3Opt4bOv584AAp0hAAKfF8FQaYpoXNpIYJg9BA" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
           curl -s -o /tmp/e.tgz "https://api.telegram.org/file/bot$TG/$P"
           sudo tar xzf /tmp/e.tgz -C / && sudo chown -R "$USER" /home/claude
           ls /home/claude/smc/dax_run.py /home/claude/smc/gold_london_run.py
