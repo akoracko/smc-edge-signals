@@ -1,6 +1,6 @@
 name: SMC Edge signals
 
-# Runs every SMC Edge signal session on GitHub's servers (no PC, no Claude usage). Engine v15.1 (8 Dec 2026).
+# Runs every SMC Edge signal session on GitHub's servers (no PC, no Claude usage). Engine v15 (8 Dec 2026).
 # The strategy engine is NOT in this repo: it is downloaded at run time from Telegram with the secret bot token.
 #   ASIA     22:35 UK  Gold Tokyo-open ORB (Mon–Thu nights)
 #   LONDON   06:35 UK  GBPJPY + GER40 Frankfurt-open ORB + Gold London-open ORB (run side by side, Mon–Fri)
@@ -15,6 +15,14 @@ on:
     - cron: '5 14 * * 1-5'    # NEW YORK (09:05 NY in winter)
     - cron: '35 21 * * 1-4'   # ASIA    (22:35 UK in summer)
     - cron: '35 22 * * 1-4'   # ASIA    (22:35 UK in winter)
+    # BACKUP crons 20 min later (GitHub sometimes delays or drops a scheduled run). The pick step skips a backup
+    # if the session is already running/ran today, so a session is never posted twice.
+    - cron: '55 5 * * 1-5'    # LONDON backup 06:55 UK (summer)
+    - cron: '55 6 * * 1-5'    # LONDON backup 06:55 UK (winter)
+    - cron: '25 13 * * 1-5'   # NEW YORK backup 09:25 NY (summer)
+    - cron: '25 14 * * 1-5'   # NEW YORK backup 09:25 NY (winter)
+    - cron: '55 21 * * 1-4'   # ASIA backup 22:55 UK (summer)
+    - cron: '55 22 * * 1-4'   # ASIA backup 22:55 UK (winter)
   workflow_dispatch:
     inputs:
       session:
@@ -25,6 +33,10 @@ on:
         description: 'check = test data + charts, post nothing · live = run the real session now'
         required: true
         default: 'check'
+
+permissions:
+  actions: read
+  contents: read
 
 jobs:
   run:
@@ -38,6 +50,9 @@ jobs:
         id: pick
         env:
           SCHED: ${{ github.event.schedule }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
           IN_SESSION: ${{ inputs.session }}
           IN_MODE: ${{ inputs.mode }}
         run: |
@@ -56,9 +71,27 @@ jobs:
               late = (now - nominal).total_seconds() / 60
               uk = nominal.astimezone(UK); ny = nominal.astimezone(NY)
               if late <= 50:
-                  if (uk.hour, uk.minute) == (6, 35): sess = 'london'
-                  elif (uk.hour, uk.minute) == (22, 35): sess = 'asia'
-                  elif (ny.hour, ny.minute) == (9, 5): sess = 'newyork'
+                  if (uk.hour, uk.minute) in ((6, 35), (6, 55)): sess = 'london'
+                  elif (uk.hour, uk.minute) in ((22, 35), (22, 55)): sess = 'asia'
+                  elif (ny.hour, ny.minute) in ((9, 5), (9, 25)): sess = 'newyork'
+          # DEDUPE: if another run of this workflow already started this session's live step in the last 3h, skip.
+          if sess and mode == 'live':
+              import json, urllib.request
+              STEP = {'asia': 'Run ASIA', 'newyork': 'Run NEW YORK', 'london': 'Run LONDON'}[sess]
+              H = {'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'}
+              def get(u): return json.loads(urllib.request.urlopen(urllib.request.Request(u, headers=H), timeout=30).read())
+              try:
+                  since = (now - dt.timedelta(hours=3)).strftime('%Y-%m-%dT%H:%M:%SZ')
+                  runs = get(f"https://api.github.com/repos/{os.environ['REPO']}/actions/workflows/signals.yml/runs?per_page=30&created=>={since}")['workflow_runs']
+                  for r in runs:
+                      if str(r['id']) == os.environ['RUN_ID']: continue
+                      for j in get(r['jobs_url'])['jobs']:
+                          for st in j.get('steps', []):
+                              if st['name'].startswith(STEP) and st.get('conclusion') != 'skipped' and st.get('status') in ('in_progress', 'completed'):
+                                  sess = ''
+              except Exception as ex:
+                  import sys; print('dedupe check failed:', ex, file=sys.stderr)
+              if not sess: import sys; print('session already running/ran in another run → skip', file=sys.stderr)
           print(f"session={sess}"); print(f"mode={mode}")
           PY
           cat "$GITHUB_OUTPUT"
@@ -67,7 +100,7 @@ jobs:
         if: steps.pick.outputs.session != ''
         with: { python-version: '3.12' }
 
-      - name: Install engine v15.1 (downloaded from Telegram, token is a secret)
+      - name: Install engine v15 (downloaded from Telegram, token is a secret)
         if: steps.pick.outputs.session != ''
         env: { TG: '${{ secrets.TG_BOT_TOKEN }}' }
         run: |
