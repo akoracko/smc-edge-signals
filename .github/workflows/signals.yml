@@ -1,0 +1,122 @@
+name: SMC Edge signals
+
+# Runs the three SMC Edge signal sessions on GitHub's servers (no PC, no Claude usage).
+# The strategy engine is NOT in this repo: it is downloaded at run time from Telegram with the secret bot token.
+# Each session starts ~25 min before the market window (the engine waits), so a late GitHub start never delays a signal.
+on:
+  schedule:
+    - cron: '0 6 * * 1-5'    # GBPJPY London  (07:00 UK in summer)
+    - cron: '0 7 * * 1-5'    # GBPJPY London  (07:00 UK in winter)
+    - cron: '5 13 * * 1-5'   # NAS100 New York (09:05 NY in summer)
+    - cron: '5 14 * * 1-5'   # NAS100 New York (09:05 NY in winter)
+    - cron: '35 21 * * 1-4'  # GOLD Tokyo open (22:35 UK in summer)
+    - cron: '35 22 * * 1-4'  # GOLD Tokyo open (22:35 UK in winter)
+  workflow_dispatch:
+    inputs:
+      session:
+        description: 'gbpjpy / nas100 / gold'
+        required: true
+        default: 'gold'
+      mode:
+        description: 'check = test everything, post nothing · live = run the real session now'
+        required: true
+        default: 'check'
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    concurrency:
+      group: smc-${{ github.event.schedule || inputs.session }}
+      cancel-in-progress: false
+    steps:
+      - name: Pick the session (London / New York clock guard)
+        id: pick
+        env:
+          SCHED: ${{ github.event.schedule }}
+          IN_SESSION: ${{ inputs.session }}
+          IN_MODE: ${{ inputs.mode }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import os, datetime as dt
+          from zoneinfo import ZoneInfo
+          s=os.environ.get('SCHED',''); now=dt.datetime.now(dt.timezone.utc)
+          uk=now.astimezone(ZoneInfo('Europe/London')); ny=now.astimezone(ZoneInfo('America/New_York'))
+          def mins(t): return t.hour*60+t.minute
+          sess=''; mode='live'
+          if not s:
+              sess=os.environ.get('IN_SESSION','gold'); mode=os.environ.get('IN_MODE','check')
+          elif s in ('0 6 * * 1-5','0 7 * * 1-5'):
+              sess='gbpjpy' if 6*60+45 <= mins(uk) <= 7*60+55 else ''
+          elif s in ('5 13 * * 1-5','5 14 * * 1-5'):
+              sess='nas100' if 8*60+55 <= mins(ny) <= 9*60+55 else ''
+          elif s in ('35 21 * * 1-4','35 22 * * 1-4'):
+              sess='gold' if 22*60+25 <= mins(uk) <= 23*60+25 else ''
+          print(f"session={sess}"); print(f"mode={mode}")
+          PY
+          cat "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@v5
+        if: steps.pick.outputs.session != ''
+        with: { python-version: '3.12' }
+
+      - name: Install engine (downloaded from Telegram, token is a secret)
+        if: steps.pick.outputs.session != ''
+        env: { TG: '${{ secrets.TG_BOT_TOKEN }}' }
+        run: |
+          mkdir -p ~/.smc && umask 077 && printf '%s' "$TG" > ~/.smc/token
+          P=$(curl -s "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAMWaxabhg47kbWhGtmjN9UffjTAWqIAAn4iAAL7j7lQn-jiW_i4s6U9BA" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
+          curl -s -o /tmp/e.tgz "https://api.telegram.org/file/bot$TG/$P"
+          sudo tar xzf /tmp/e.tgz -C / && sudo chown -R "$USER" /home/claude
+          pip install -q websocket-client playwright
+          python3 -m playwright install --with-deps chromium > /dev/null
+
+      - name: Check (data + chart, posts nothing)
+        if: steps.pick.outputs.session != '' && steps.pick.outputs.mode == 'check'
+        run: |
+          cd /home/claude/smc && python3 - <<'PY'
+          import sys; sys.path.insert(0,'/home/claude/smc')
+          import gold_run as g
+          B=g.bars('5',300); print('bars',len(B),'last',B[-1])
+          c=B[-1][4]; sl=c-5; tp5=c+25
+          out=g.render(B,len(B)-15,len(B)-1,c,sl,tp5,'/tmp/check_chart.png')
+          print('chart ok',out)
+          PY
+          ls -la /tmp/check_chart* || true
+
+      - name: Run the live session
+        if: steps.pick.outputs.session != '' && steps.pick.outputs.mode == 'live'
+        id: live
+        run: |
+          case "${{ steps.pick.outputs.session }}" in
+            gbpjpy) python3 /home/claude/smc/smc_run.py live ;;
+            nas100) python3 /home/claude/smc/orb_run.py live ;;
+            gold)   python3 /home/claude/smc/gold_run.py live ;;
+          esac
+
+      - name: No-trade message (only when the engine found no setup)
+        if: steps.pick.outputs.session != '' && steps.pick.outputs.mode == 'live' && steps.live.outcome == 'success'
+        env: { SESSION: '${{ steps.pick.outputs.session }}' }
+        run: |
+          python3 - <<'PY'
+          import json, glob, os, urllib.request, urllib.parse
+          pre={'gbpjpy':'result_','nas100':'orb_result_','gold':'gold_result_'}[os.environ['SESSION']]
+          f=sorted(glob.glob(os.path.expanduser(f'~/.smc/{pre}*.json')))
+          if not f: print('no result file'); raise SystemExit
+          r=json.load(open(f[-1])); print(r)
+          if r.get('result')=='no setup' and not r.get('signal'):
+              T=open(os.path.expanduser('~/.smc/token')).read().strip()
+              txt="No trades for this session.\n\nWe stay patient. We only execute when there's an A+ setup."
+              d=urllib.parse.urlencode({'chat_id':'-1005637231272','text':txt}).encode()
+              print(urllib.request.urlopen(f'https://api.telegram.org/bot{T}/sendMessage',d).read()[:200])
+          PY
+
+      - name: Keep the session result
+        if: always() && steps.pick.outputs.session != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: result-${{ steps.pick.outputs.session }}-${{ github.run_id }}
+          path: |
+            ~/.smc/*result_*.json
+            /tmp/check_chart*
+          if-no-files-found: ignore
