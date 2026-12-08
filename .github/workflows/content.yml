@@ -2,8 +2,8 @@ name: SMC Edge content
 
 # Extra SMC Edge posts on GitHub (no PC, no Claude usage). Uses the same engine pack + bot token as the signals.
 #   GAME PLAN + NEWS  06:50 UK Mon–Fri   (content/gameplan.py)
-#   WEEKLY            10:30 UK Saturday  recap infographic + trade of the week + report to Ako (content/weekly.py)
-#   FEEDBACK ASK      18:05 UK Sunday    every other week (content/feedback.py)
+#   WEEKLY            10:30 UK Saturday  trade of the week (recap paused) + report to Ako (content/weekly.py)
+#   FEEDBACK ASK      18:05 UK Sunday    every week (content/feedback.py)
 # Two crons each cover UK summer + winter time; the pick step keeps the one that lands on the right UK time.
 on:
   schedule:
@@ -69,7 +69,7 @@ jobs:
         env: { TG: '${{ secrets.TG_BOT_TOKEN }}' }
         run: |
           mkdir -p ~/.smc && umask 077 && printf '%s' "$TG" > ~/.smc/token
-          P=$(curl -s "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAOAaxgQzzINMboa9y11fNaJqbpheoEAAq4hAAKfF8FQwWvPGjMZhso9BA" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
+          P=$(curl -s "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAOBaxgUbbKtVOYBJ-jUt6ZDGY9VkkAAAr0hAAKfF8FQhUKkwqFdqhY9BA" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
           curl -s -o /tmp/e.tgz "https://api.telegram.org/file/bot$TG/$P"
           sudo tar xzf /tmp/e.tgz -C / && sudo chown -R "$USER" /home/claude
           pip install -q websocket-client playwright
