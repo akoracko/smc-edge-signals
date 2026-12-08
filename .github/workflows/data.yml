@@ -1,0 +1,37 @@
+name: Backtest data (1-minute history)
+
+on:
+  workflow_dispatch:
+    inputs:
+      start: { description: 'first day YYYY-MM-DD', required: true, default: '2025-12-01' }
+      end:   { description: 'last day YYYY-MM-DD',  required: true, default: '2026-12-07' }
+
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Download Dukascopy 1m candles (gold + Nasdaq)
+        env: { START: '${{ inputs.start }}', END: '${{ inputs.end }}' }
+        run: |
+          mkdir -p data && cd data && python3 - <<'PY'
+          import os, datetime as dt, urllib.request, time, concurrent.futures as cf
+          s=dt.date.fromisoformat(os.environ['START']); e=dt.date.fromisoformat(os.environ['END'])
+          days=[s+dt.timedelta(d) for d in range((e-s).days+1)]
+          jobs=[(sym,d) for sym in ('XAUUSD','USATECHIDXUSD') for d in days if d.weekday()!=5]
+          def get(j):
+              sym,d=j; fn=f"{sym}_{d}.bi5"
+              u=f"https://datafeed.dukascopy.com/datafeed/{sym}/{d.year}/{d.month-1:02d}/{d.day:02d}/BID_candles_min_1.bi5"
+              for a in range(6):
+                  try:
+                      b=urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':'Mozilla/5.0'}),timeout=30).read()
+                      open(fn,'wb').write(b); return len(b)
+                  except Exception as ex:
+                      time.sleep(2+3*a)
+              return -1
+          with cf.ThreadPoolExecutor(6) as ex: r=list(ex.map(get,jobs))
+          print('files',len(jobs),'ok',sum(1 for x in r if x>0),'empty',sum(1 for x in r if x==0),'failed',sum(1 for x in r if x<0))
+          PY
+          cd .. && tar czf history_1m.tgz data && ls -la history_1m.tgz
+      - uses: actions/upload-artifact@v4
+        with: { name: history_1m, path: history_1m.tgz, retention-days: 7 }
