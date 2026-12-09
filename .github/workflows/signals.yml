@@ -5,7 +5,7 @@ name: SMC Edge signals
 #   ASIA     22:35 UK  Gold Tokyo-open ORB (Mon–Thu nights)
 #   LONDON   06:35 UK  GBPJPY + GER40 Frankfurt-open ORB + Gold London-open ORB (run side by side, Mon–Fri)
 #   NEW YORK 09:05 NY  NAS100 New York-open ORB (Mon–Fri)
-# Crons fire every 20 min through each session's start window; the "pick" step reads the local clock at the moment the run
+# Started every 20 min by dispatcher.yml (outside timer, auto=true), crons below = backup; the "pick" step reads the local clock at the moment the run
 # starts (London 06:15-09:00 UK, New York 08:00-10:30 NY, Asia 21:00-23:30 UK). The first run in the window starts the
 # session; later runs queue (one workflow at a time) and the dedupe skips them. Engines wait for their own ranges.
 on:
@@ -28,6 +28,10 @@ on:
         description: 'check = test data + charts, post nothing · live = run the real session now'
         required: true
         default: 'check'
+      auto:
+        description: 'true = started by the dispatcher (behaves like the schedule)'
+        required: false
+        default: 'false'
 
 concurrency:
   group: smc-signals
@@ -51,6 +55,7 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           IN_SESSION: ${{ inputs.session }}
           IN_MODE: ${{ inputs.mode }}
+          IN_AUTO: ${{ inputs.auto }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import os, datetime as dt
@@ -58,7 +63,7 @@ jobs:
           UK = ZoneInfo('Europe/London'); NY = ZoneInfo('America/New_York')
           s = os.environ.get('SCHED', ''); now = dt.datetime.now(dt.timezone.utc)
           sess = ''; mode = 'live'
-          if not s:
+          if not s and os.environ.get('IN_AUTO') != 'true':
               sess = os.environ.get('IN_SESSION', 'london'); mode = os.environ.get('IN_MODE', 'check')
           else:
               uk = now.astimezone(UK); ny = now.astimezone(NY)
