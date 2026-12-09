@@ -4,15 +4,16 @@ name: SMC Edge content
 #   GAME PLAN + NEWS  06:50 UK Mon–Fri   (content/gameplan.py)
 #   WEEKLY            10:30 UK Saturday  recap infographic + trade of the week + report to Ako (content/weekly.py)
 #   FEEDBACK ASK      18:05 UK Sunday    every week (content/feedback.py)
-# Two crons each cover UK summer + winter time; the pick step keeps the one that lands on the right UK time.
+# 9 Dec fix: GitHub's own timer ran hours late / not at all, so the game plan never posted. Now the job is picked from the UK
+# clock when the run actually starts (game plan Mon-Fri 06:15-09:00, weekly Sat 10:00-13:00, feedback Sun 17:45-20:00); an early
+# run waits for the posting time; a dedupe means each post goes out once. Started every 20 min by dispatcher.yml (outside timer),
+# with the crons below as a backup.
+run-name: ${{ (inputs.auto == 'true' || github.event_name == 'schedule') && 'auto' || format('manual {0} {1}', inputs.job, inputs.mode) }}
 on:
   schedule:
-    - cron: '50 5 * * 1-5'
-    - cron: '50 6 * * 1-5'
-    - cron: '30 9 * * 6'
-    - cron: '30 10 * * 6'
-    - cron: '5 17 * * 0'
-    - cron: '5 18 * * 0'
+    - cron: '20,40 5,6,7 * * 1-5'
+    - cron: '20,40 9,10,11 * * 6'
+    - cron: '20,40 16,17,18 * * 0'
   workflow_dispatch:
     inputs:
       job:
@@ -23,6 +24,14 @@ on:
         description: 'test = send to Ako only · live = post in SMC Edge'
         required: true
         default: 'test'
+      auto:
+        description: 'true = started by the dispatcher (behaves like the schedule)'
+        required: false
+        default: 'false'
+
+concurrency:
+  group: smc-content
+  cancel-in-progress: false
 
 permissions:
   actions: read
@@ -39,23 +48,42 @@ jobs:
           SCHED: ${{ github.event.schedule }}
           IN_JOB: ${{ inputs.job }}
           IN_MODE: ${{ inputs.mode }}
+          IN_AUTO: ${{ inputs.auto }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import os, datetime as dt
+          import os, sys, json, time, urllib.request, datetime as dt
           from zoneinfo import ZoneInfo
-          UK = ZoneInfo('Europe/London'); s = os.environ.get('SCHED', ''); now = dt.datetime.now(dt.timezone.utc)
+          UK = ZoneInfo('Europe/London')
+          auto = bool(os.environ.get('SCHED')) or os.environ.get('IN_AUTO') == 'true'
           job = ''; mode = 'live'
-          if not s:
+          if not auto:
               job = os.environ.get('IN_JOB', 'gameplan'); mode = os.environ.get('IN_MODE', 'test')
           else:
-              mi, hr = int(s.split()[0]), int(s.split()[1])
-              nominal = now.replace(hour=hr, minute=mi, second=0, microsecond=0)
-              if nominal > now: nominal -= dt.timedelta(days=1)
-              uk = nominal.astimezone(UK)
-              if (now - nominal).total_seconds() / 60 <= 90:
-                  if (uk.hour, uk.minute) == (6, 50): job = 'gameplan'
-                  elif (uk.hour, uk.minute) == (10, 30): job = 'weekly'
-                  elif (uk.hour, uk.minute) == (18, 5): job = 'feedback'
+              uk = dt.datetime.now(UK); m = uk.hour * 60 + uk.minute; wd = uk.weekday()
+              WIN = [('gameplan', wd < 5, 6*60+15, 9*60, 6*60+50), ('weekly', wd == 5, 10*60, 13*60, 10*60+30), ('feedback', wd == 6, 17*60+45, 20*60, 18*60+5)]
+              for name, day, a, b, at in WIN:
+                  if day and a <= m < b: job = name; post_at = at
+              if job:
+                  # DEDUPE: another automatic/live run already ran this post in the last 6h -> skip
+                  H = {'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'}
+                  get = lambda u: json.loads(urllib.request.urlopen(urllib.request.Request(u, headers=H), timeout=30).read())
+                  try:
+                      since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=6)).strftime('%Y-%m-%dT%H:%M:%SZ')
+                      for r in get(f"https://api.github.com/repos/{os.environ['REPO']}/actions/workflows/content.yml/runs?per_page=50&created=>={since}")['workflow_runs']:
+                          if str(r['id']) == os.environ['RUN_ID']: continue
+                          if not (r.get('display_title') == 'auto' or str(r.get('display_title', '')).endswith(' live')): continue
+                          for j in get(r['jobs_url'])['jobs']:
+                              for st in j.get('steps', []):
+                                  if st['name'] == 'Run' and st.get('conclusion') != 'skipped' and st.get('status') in ('in_progress', 'completed'):
+                                      job = ''
+                  except Exception as ex:
+                      print('dedupe check failed:', ex, file=sys.stderr)
+                  if not job: print('already posted by another run -> skip', file=sys.stderr)
+              if job and m < post_at:
+                  time.sleep((post_at - m) * 60 - uk.second + 5)
           print(f"job={job}"); print(f"mode={mode}")
           PY
           cat "$GITHUB_OUTPUT"
