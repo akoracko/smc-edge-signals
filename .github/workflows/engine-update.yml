@@ -1,0 +1,114 @@
+name: Engine update (one-off, encrypted)
+
+# One-off (12 Dec 2026, Ako OK): engine v18 — one strategy per market (JPN225, GER40, GBPJPY, GBPUSD, NAS100, Gold), upload to Ako's bot chat,
+# post a preview there (not SMC EDGE). Delete after use.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch, upload, preview
+        env: { TG: '${{ secrets.TG_BOT_TOKEN }}' }
+        run: |
+          set -e
+          mkdir -p ~/.smc && umask 077 && printf '%s' "$TG" > ~/.smc/token && umask 022
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out /tmp/k.pem 2>/dev/null
+          FP=$(openssl pkey -in /tmp/k.pem -pubout | sha256sum | cut -c1-16)
+          echo "PUBKEY_START $(openssl pkey -in /tmp/k.pem -pubout | base64 -w0) PUBKEY_END"
+          echo "FP $FP"
+          for i in $(seq 1 120); do
+            rm -rf /tmp/r && git clone -q --depth 1 https://github.com/akoracko/smc-edge-signals /tmp/r
+            if [ -f /tmp/r/.overlay/overlay.txt ] && [ "$(sed -n 1p /tmp/r/.overlay/overlay.txt)" = "$FP" ]; then break; fi
+            sleep 20
+          done
+          pip install -q cryptography
+          python3 - <<'PY2'
+          import base64
+          from cryptography.hazmat.primitives import serialization, hashes
+          from cryptography.hazmat.primitives.asymmetric import padding
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          L = open('/tmp/r/.overlay/overlay.txt').read().split()
+          k = serialization.load_pem_private_key(open('/tmp/k.pem', 'rb').read(), None)
+          key = k.decrypt(base64.b64decode(L[1]), padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None))
+          open('/tmp/apply.py', 'wb').write(AESGCM(key).decrypt(base64.b64decode(L[2]), base64.b64decode(L[3]), None))
+          PY2
+          FID=$(grep -o 'getFile?file_id=[A-Za-z0-9_-]*' .github/workflows/signals.yml | cut -d= -f2)
+          P=$(curl -s "https://api.telegram.org/bot$TG/getFile?file_id=$FID" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
+          curl -s -o /tmp/e.tgz "https://api.telegram.org/file/bot$TG/$P"
+          mkdir -p /tmp/p && tar xzf /tmp/e.tgz -C /tmp/p && python3 /tmp/apply.py /tmp/p/home/claude/smc
+          (cd /tmp/p && tar czf /tmp/engine_new.tgz home)
+          curl -s -F chat_id=7798538959 -F document=@/tmp/engine_new.tgz -F "caption=SMC Edge engine v18 pack (signals workflow file, keep)" "https://api.telegram.org/bot$TG/sendDocument" > /tmp/up.json
+          python3 -c "import json;j=json.load(open('/tmp/up.json'));print('NEW_FILE_ID', j['result']['document']['file_id'])"
+          sudo tar xzf /tmp/engine_new.tgz -C / && sudo chown -R "$USER" /home/claude
+          pip install -q websocket-client playwright && python3 -m playwright install --with-deps chromium > /dev/null
+          export SIGNALS_CHAT_ID=7798538959
+          cat > /tmp/week.py <<'PYEOF'
+          import sys, os, json, time, importlib, datetime as dt, urllib.request, urllib.parse
+          sys.path.insert(0, '/home/claude/smc'); sys.path.insert(0, '/home/claude/smc/content')
+          CH = os.environ['SIGNALS_CHAT_ID']; T = open(os.path.expanduser('~/.smc/token')).read().strip()
+          DRY = os.environ.get('DRY') == '1'
+          from weekstats import r_of
+          def say(t):
+              if DRY: print('SAY', t); return
+              for a in range(5):
+                  try:
+                      urllib.request.urlopen(f'https://api.telegram.org/bot{T}/sendMessage', urllib.parse.urlencode({'chat_id': CH, 'text': t}).encode(), timeout=30); time.sleep(1.2); return
+                  except Exception as ex: print('say failed', ex); time.sleep(20)
+          E = [('e6_jpn_run', 'JPN225 Tokyo open', 'Asia', range(5)), ('e6_ger_run', 'GER40 Frankfurt', 'London', range(5)),
+               ('e6_gj_run', 'GBPJPY Frankfurt', 'London', range(5)), ('e6_gu_run', 'GBPUSD London momentum', 'London', range(5)),
+               ('e6_nas_run', 'NAS100 NY open', 'New York', range(5)), ('e6_gold_run', 'Gold NY open', 'New York', range(5))]
+          mods = {m: importlib.import_module(m) for m, *_ in E}
+          if DRY:
+              n = iter(range(1000, 99999))
+              def ftg(method, data=None, files=None): return {'ok': True, 'result': {'message_id': next(n)}}
+              def fpost(text, img=None): print('POST', text.split('\n')[0]); return next(n)
+              for m in mods.values(): m.tg = ftg; m.post = fpost
+          mon = dt.date.fromisoformat(sys.argv[1])
+          say(f"📊 SMC EDGE — FULL WEEK REPLAY {mon:%d %b} – {mon + dt.timedelta(days=4):%d %b}\n\nEvery signal of last week, re-run on real prices with the NEW 6-market lineup (v18: one strategy per market), posted exactly as members would see it. Breakdown at the end. Preview only — not the live room.")
+          rows = []
+          for d in range(5):
+              day = mon + dt.timedelta(days=d)
+              say(f"━━━━━━━━━━━━━━\n📅 {day:%A %d %b}")
+              for mod, label, sess, days in E:
+                  if d not in days: continue
+                  try:
+                      r = mods[mod].session(day, live=False)
+                  except Exception as ex:
+                      rows.append(dict(day=day, label=label, sess=sess, err=str(ex)[:100])); print('ERR', mod, day, ex); continue
+                  if not r.get('signal'):
+                      why = r.get('skip', 'no setup')
+                      if 'downtrend' in why: why = 'OFF — gold downtrend switch'
+                      elif 'ATR' in why or 'range' in why: why = 'no setup (' + why + ')'
+                      else: why = 'no setup'
+                      rows.append(dict(day=day, label=label, sess=sess, none=why)); continue
+                  R, kind = r_of(r.get('result'), r.get('tps_hit'))
+                  rows.append(dict(day=day, label=label, sess=sess, side=r['signal']['side'], res=r.get('result'), tps=r.get('tps_hit', 0), R=R, kind=kind))
+          tr = [x for x in rows if 'res' in x]
+          def hold(x): return 5 if x['res'].startswith('TP5') else (-1 if x['res'].startswith('SL') else 0)
+          def top(x): return x['tps'] if x['tps'] else (-1 if x['res'].startswith('SL') else 0)
+          H_ = sum(hold(x) for x in tr); T_ = sum(top(x) for x in tr); P_ = sum(x['R'] or 0 for x in tr)
+          lines = [f"📊 BREAKDOWN — week of {mon:%d %b}, new lineup (replay)", "", f"Trades: {len(tr)}  ·  hit TP5 {sum(1 for x in tr if x['res'].startswith('TP5'))}  ·  reached a TP {sum(1 for x in tr if x['tps'])}  ·  stop losses {sum(1 for x in tr if x['res'].startswith('SL'))}", "",
+                   f"Hold to TP5, risk-free when posted: {H_:+.0f}R", f"Take profit at the highest TP reached: {T_:+.0f}R", f"Partials 20% at each TP + risk-free: {P_:+.1f}R", "", "BY STRATEGY (hold to TP5 / highest TP):"]
+          for mod, label, sess, days in E:
+              t = [x for x in tr if x['label'] == label]
+              lines.append(f"• {label}: {len(t)} trades, {sum(hold(x) for x in t):+.0f}R / {sum(top(x) for x in t):+.0f}R")
+          lines += ["", "TRADE BY TRADE:"]
+          for x in rows:
+              head = f"{x['day']:%a} {x['label']}"
+              if 'err' in x: lines.append(f"{head}: replay error"); continue
+              if 'none' in x: lines.append(f"{head}: {x['none']}"); continue
+              res = x['res']
+              nice = ('TP5 — full target' if res.startswith('TP5') else 'stop loss' if res.startswith('SL') else
+                      (f"TP{x['tps']} then back to entry" if x['tps'] else "went risk-free, then back to entry") if res.startswith('BE') else f"TP{x['tps']}, still running")
+              lines.append(f"{head} {x['side'].upper()}: {nice}")
+          msg = '\n'.join(lines)
+          for i in range(0, len(msg), 3800): say(msg[i:i + 3800])
+          print(msg)
+          PYEOF
+          python3 /tmp/week.py 2026-12-07
