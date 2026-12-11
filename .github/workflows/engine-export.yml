@@ -1,0 +1,45 @@
+name: Engine export (one-off, encrypted)
+# One-off (Ako approved 11 Dec): copies the live engine pack to a temporary branch, ENCRYPTED with Claude's public key.
+# Manual run only. Does not touch the live signals. Deleted afterwards together with the engine-export branch.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download engine pack + encrypt
+        env: { TG: '${{ secrets.TG_BOT_TOKEN }}' }
+        run: |
+          set -e
+          FID=$(grep -o 'file_id=[A-Za-z0-9_-]*' .github/workflows/signals.yml | head -1 | cut -d= -f2)
+          echo "file_id: $FID"
+          P=$(curl -s "https://api.telegram.org/bot$TG/getFile?file_id=$FID" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
+          curl -s -o /tmp/e.tgz "https://api.telegram.org/file/bot$TG/$P"
+          ls -la /tmp/e.tgz
+          cat > /tmp/pub.pem <<'KEY'
+          -----BEGIN PUBLIC KEY-----
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAvJLSPXlyxk6DR+uYdli2
+          rtuFdPp08RNLssbLIyF/zZjPuE0DSpIxOOcnHtmbd+bXWtUYIYRvUSopbtJK8rnj
+          OaJSMZTsFr9oXbr7l5F+FhRJDoJz64mBBK1Hwzwc5pWb393mdA9/cQ1/NDIq/q63
+          iamCwqiZ3qa1Odm6ASNePWOA9w37zwWtDhXDE2P3Ug0w2DZqQ/PAdwT+PA/V8yUf
+          x0ACIZslLicqUvOR7MZeOA4owvsVlsuTwlQcoJLbF224r7WmYxZLQ7XF4zPHI8UU
+          TSbKc6f8IpJasd48YYF96CvSwHvlaIazuOmq5XSN1oIDdc7ang35yZWIyWxHsk0J
+          +2wEWuBmZ9SoSgCBpp3I2bAGiZ6fbvXGeFIfkuYeQxZDfwQESQaWsie5z16GG9GD
+          Ofp+D4Wx/iTgakNxPbyjL60noMtksLD1asVzdSNy63TbeJTqwI00/52eDkN97C7R
+          AhIfdIxvxfxSouxyTX7oPkUGTrhDqHRogwFVfylC7bNLAgMBAAE=
+          -----END PUBLIC KEY-----
+          KEY
+          sed -i 's/^ *//' /tmp/pub.pem
+          openssl rand -out /tmp/k.bin 32
+          openssl enc -aes-256-cbc -pbkdf2 -pass file:/tmp/k.bin -in /tmp/e.tgz -out engine.enc
+          openssl pkeyutl -encrypt -pubin -inkey /tmp/pub.pem -in /tmp/k.bin -out key.enc
+          rm -f /tmp/k.bin /tmp/e.tgz
+          git config user.name "engine-export"; git config user.email "engine-export@users.noreply.github.com"
+          git checkout --orphan engine-export
+          git rm -rf --cached . > /dev/null
+          git add engine.enc key.enc
+          git commit -m "encrypted engine export (temporary)"
+          git push -f origin engine-export
