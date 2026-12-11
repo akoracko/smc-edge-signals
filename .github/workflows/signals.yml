@@ -1,6 +1,6 @@
 name: SMC Edge signals
 
-# Runs every SMC Edge signal session on GitHub's servers (no PC, no Claude usage). Engine v16.4 (12 Dec 2026: break-even message "ASSET - PROFITS PROTECTED, 0 RISK, 0 STRESS ✅" (Ako OK); GER40 back to 15-min, Gold Tokyo back on, Gold Asia off — real-engine 3-year test).
+# Runs every SMC Edge signal session on GitHub's servers (no PC, no Claude usage). Engine v17 (12 Dec 2026: GER40 London momentum + NAS100 NY momentum IN, GBPJPY + Gold London OUT (Ako OK); break-even message "ASSET - PROFITS PROTECTED, 0 RISK, 0 STRESS ✅" (Ako OK); GER40 back to 15-min, Gold Tokyo back on, Gold Asia off — real-engine 3-year test).
 # v16: every trade is watched until TP5 or the original stop (no cut-off; after ~5h a 'resume' run takes over), risk-free /
 # PROFITS PROTECTED wording, one message per TP, GER40 30-min range, Gold London off while gold's 200-day average falls,
 # Gold Tokyo paused -> Gold Asia NY carry. Sessions run side by side (one concurrency group per session).
@@ -109,10 +109,10 @@ jobs:
         env: { TG: '${{ secrets.TG_BOT_TOKEN }}' }
         run: |
           mkdir -p ~/.smc && umask 077 && printf '%s' "$TG" > ~/.smc/token
-          P=$(curl -s "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAPvaxx3yVMaBZLi1OZHmRY1uBb9IcUAAsckAAKjKehQnBCxsIPbEI89BA" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
+          P=$(curl -s "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAP2axx_8bfzIMlwdyEjSNssPP-pHTEAAs8kAAKjKehQ29MW-0y5rIA9BA" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
           curl -s -o /tmp/e.tgz "https://api.telegram.org/file/bot$TG/$P"
           sudo tar xzf /tmp/e.tgz -C / && sudo chown -R "$USER" /home/claude
-          ls /home/claude/smc/dax_run.py /home/claude/smc/gold_london_run.py /home/claude/smc/gold_asia_run.py /home/claude/smc/mgr.py
+          ls /home/claude/smc/dax_run.py /home/claude/smc/ger40_momo_run.py /home/claude/smc/nas_momo_run.py /home/claude/smc/mgr.py
           pip install -q websocket-client playwright
           python3 -m playwright install --with-deps chromium > /dev/null
 
@@ -136,24 +136,28 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: python3 /home/claude/smc/gold_run.py live
 
-      - name: Run NEW YORK (NAS100)
+      - name: Run NEW YORK (NAS100 open + NAS100 momentum, side by side)
         if: steps.pick.outputs.session == 'newyork' && steps.pick.outputs.mode == 'live'
         id: newyork
         env: { GH_TOKEN: '${{ github.token }}' }
-        run: python3 /home/claude/smc/orb_run.py live
+        run: |
+          cd /home/claude/smc
+          python3 orb_run.py live      > /tmp/ny_orb.log 2>&1 & P1=$!
+          python3 nas_momo_run.py live > /tmp/ny_momo.log 2>&1 & P2=$!
+          wait $P1 || echo "NAS100 open engine exited with an error"
+          wait $P2 || echo "NAS100 momentum engine exited with an error"
+          tail -n 3 /tmp/ny_*.log
 
-      - name: Run LONDON (GBPJPY + GER40 + Gold London, side by side)
+      - name: Run LONDON (GER40 Frankfurt + GER40 London momentum, side by side)
         if: steps.pick.outputs.session == 'london' && steps.pick.outputs.mode == 'live'
         id: london
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           cd /home/claude/smc
-          python3 smc_run.py live        > /tmp/london_gbpjpy.log 2>&1 & P1=$!
-          python3 dax_run.py live        > /tmp/london_dax.log 2>&1 & P2=$!
-          python3 gold_london_run.py live > /tmp/london_gold.log 2>&1 & P3=$!
-          wait $P1 || echo "GBPJPY engine exited with an error"
-          wait $P2 || echo "GER40 engine exited with an error"
-          wait $P3 || echo "Gold London engine exited with an error"
+          python3 dax_run.py live        > /tmp/london_dax.log 2>&1 & P1=$!
+          python3 ger40_momo_run.py live > /tmp/london_momo.log 2>&1 & P2=$!
+          wait $P1 || echo "GER40 Frankfurt engine exited with an error"
+          wait $P2 || echo "GER40 momentum engine exited with an error"
           tail -n 3 /tmp/london_*.log
 
       - name: Resume a trade handed over by an earlier run (watch to TP5 / original stop)
@@ -172,9 +176,9 @@ jobs:
           if S == 'asia':
               day = (dt.datetime.now(ZoneInfo('Europe/London')) - dt.timedelta(hours=12)).date(); files = [f'gold_result_{day}.json']; label = 'Asia'
           elif S == 'newyork':
-              day = dt.datetime.now(ZoneInfo('America/New_York')).date(); files = [f'orb_result_{day}.json']; label = 'New York'
+              day = dt.datetime.now(ZoneInfo('America/New_York')).date(); files = [f'orb_result_{day}.json', f'nasmomo_result_{day}.json']; label = 'New York'
           else:
-              day = dt.datetime.now(ZoneInfo('Europe/London')).date(); files = [f'result_{day}.json', f'dax_result_{day}.json', f'gold_london_result_{day}.json']; label = 'London'
+              day = dt.datetime.now(ZoneInfo('Europe/London')).date(); files = [f'dax_result_{day}.json', f'germomo_result_{day}.json']; label = 'London'
           res = []
           for f in files:
               p = os.path.join(home, f)
@@ -199,4 +203,5 @@ jobs:
             ~/.smc/*result_*.json
             /tmp/check_*
             /tmp/london_*.log
+            /tmp/ny_*.log
           if-no-files-found: ignore
