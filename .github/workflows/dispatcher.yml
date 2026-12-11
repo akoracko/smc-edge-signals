@@ -38,7 +38,9 @@ jobs:
               try: print(repo, wf, urllib.request.urlopen(req, timeout=30).status)
               except Exception as ex: print(repo, wf, 'FAILED', ex)
           sig = (wd < 5 and 6*60+15 <= um < 9*60) or (ny.weekday() < 5 and 8*60 <= nm < 10*60+30) or (wd < 4 and 21*60 <= um < 23*60+30)
-          if sig: fire('smc-edge-signals', 'signals.yml', {'session': 'london', 'mode': 'live', 'auto': 'true'}, os.environ['GH_TOKEN'])
+          if sig:   # v16: pass the real session so each session has its own queue in signals.yml
+              s_now = 'london' if (wd < 5 and 6*60+15 <= um < 9*60) else ('newyork' if (ny.weekday() < 5 and 8*60 <= nm < 10*60+30) else 'asia')
+              fire('smc-edge-signals', 'signals.yml', {'session': s_now, 'mode': 'live', 'auto': 'true'}, os.environ['GH_TOKEN'])
           con = (wd < 5 and 6*60+15 <= um < 9*60) or (wd == 5 and 10*60 <= um < 13*60) or (wd == 6 and 17*60+45 <= um < 20*60)
           if con: fire('smc-edge-signals', 'content.yml', {'job': 'gameplan', 'mode': 'live', 'auto': 'true'}, os.environ['GH_TOKEN'])
           fc = wd < 5 and 16*60+40 <= um < 23*60
