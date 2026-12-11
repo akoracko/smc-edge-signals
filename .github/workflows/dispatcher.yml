@@ -37,7 +37,7 @@ jobs:
                   headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json'})
               try: print(repo, wf, urllib.request.urlopen(req, timeout=30).status)
               except Exception as ex: print(repo, wf, 'FAILED', ex)
-          sig = (wd < 5 and 6*60+15 <= um < 9*60) or (ny.weekday() < 5 and 8*60 <= nm < 10*60+30) or (wd < 4 and 21*60 <= um < 23*60+30)
+          sig = (wd < 5 and 6*60+15 <= um < 9*60) or (ny.weekday() < 5 and 8*60 <= nm < 10*60+30) or ((wd < 4 or wd == 6) and 23*60 <= um < 23*60+50)   # v18: Sunday night = Tokyo Monday; late start covers the Tokyo window
           if sig:   # v16: pass the real session so each session has its own queue in signals.yml
               s_now = 'london' if (wd < 5 and 6*60+15 <= um < 9*60) else ('newyork' if (ny.weekday() < 5 and 8*60 <= nm < 10*60+30) else 'asia')
               fire('smc-edge-signals', 'signals.yml', {'session': s_now, 'mode': 'live', 'auto': 'true'}, os.environ['GH_TOKEN'])
