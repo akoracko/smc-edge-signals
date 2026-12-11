@@ -1,8 +1,11 @@
 name: SMC Edge signals
 
-# Runs every SMC Edge signal session on GitHub's servers (no PC, no Claude usage). Engine v15 (8 Dec 2026).
+# Runs every SMC Edge signal session on GitHub's servers (no PC, no Claude usage). Engine v16 (11 Dec 2026, Ako approved).
+# v16: every trade is watched until TP5 or the original stop (no cut-off; after ~5h a 'resume' run takes over), risk-free /
+# PROFITS PROTECTED wording, one message per TP, GER40 30-min range, Gold London off while gold's 200-day average falls,
+# Gold Tokyo paused -> Gold Asia NY carry. Sessions run side by side (one concurrency group per session).
 # The strategy engine is NOT in this repo: it is downloaded at run time from Telegram with the secret bot token.
-#   ASIA     22:35 UK  Gold Tokyo-open ORB (Mon–Thu nights)
+#   ASIA     Gold Asia NY carry, enters 00:05 UTC (Mon–Thu nights)
 #   LONDON   06:35 UK  GBPJPY + GER40 Frankfurt-open ORB + Gold London-open ORB (run side by side, Mon–Fri)
 #   NEW YORK 09:05 NY  NAS100 New York-open ORB (Mon–Fri)
 # Started every 20 min by dispatcher.yml (outside timer, auto=true), crons below = backup; the "pick" step reads the local clock at the moment the run
@@ -21,7 +24,7 @@ on:
   workflow_dispatch:
     inputs:
       session:
-        description: 'london / newyork / asia'
+        description: 'london / newyork / asia / resume'
         required: true
         default: 'london'
       mode:
@@ -32,13 +35,17 @@ on:
         description: 'true = started by the dispatcher (behaves like the schedule)'
         required: false
         default: 'false'
+      resume:
+        description: 'internal: open-trade state handed over by an engine (session=resume)'
+        required: false
+        default: ''
 
-concurrency:
-  group: smc-signals
+concurrency:   # one queue per session, so a long London trade never blocks New York; each hand-over run is on its own
+  group: smc-signals-${{ inputs.session == 'resume' && format('resume-{0}', github.run_id) || inputs.session || ((contains(github.event.schedule, ' 4,5,6 ') || contains(github.event.schedule, ' 5,6,7 ')) && 'london' || ((contains(github.event.schedule, '11,12,13') || contains(github.event.schedule, '12,13,14')) && 'newyork' || 'asia')) }}
   cancel-in-progress: false
 
 permissions:
-  actions: read
+  actions: write   # v16: an engine hands an open trade over to a fresh run before GitHub's 6-hour limit
   contents: read
 
 jobs:
@@ -72,7 +79,7 @@ jobs:
               elif ny.weekday() < 5 and 8*60 <= nm < 10*60+30: sess = 'newyork'
               elif uk.weekday() < 4 and 21*60 <= um < 23*60+30: sess = 'asia'
           # DEDUPE: if another run of this workflow already started this session's live step in the last 3h, skip.
-          if sess and mode == 'live':
+          if sess in ('asia', 'newyork', 'london') and mode == 'live':
               import json, urllib.request
               STEP = {'asia': 'Run ASIA', 'newyork': 'Run NEW YORK', 'london': 'Run LONDON'}[sess]
               H = {'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'}
@@ -97,15 +104,15 @@ jobs:
         if: steps.pick.outputs.session != ''
         with: { python-version: '3.12' }
 
-      - name: Install engine v15 (downloaded from Telegram, token is a secret)
+      - name: Install engine v16 (downloaded from Telegram, token is a secret)
         if: steps.pick.outputs.session != ''
         env: { TG: '${{ secrets.TG_BOT_TOKEN }}' }
         run: |
           mkdir -p ~/.smc && umask 077 && printf '%s' "$TG" > ~/.smc/token
-          P=$(curl -s "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAOBaxgUbbKtVOYBJ-jUt6ZDGY9VkkAAAr0hAAKfF8FQhUKkwqFdqhY9BA" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
+          P=$(curl -s "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAOJaxxnFBs3EDwtsYo-Nm1IGXo8bfwAApwkAAKjKehQbbJ03WDCcak9BA" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
           curl -s -o /tmp/e.tgz "https://api.telegram.org/file/bot$TG/$P"
           sudo tar xzf /tmp/e.tgz -C / && sudo chown -R "$USER" /home/claude
-          ls /home/claude/smc/dax_run.py /home/claude/smc/gold_london_run.py
+          ls /home/claude/smc/dax_run.py /home/claude/smc/gold_london_run.py /home/claude/smc/gold_asia_run.py /home/claude/smc/mgr.py
           pip install -q websocket-client playwright
           python3 -m playwright install --with-deps chromium > /dev/null
 
@@ -123,19 +130,22 @@ jobs:
           PY
           ls -la /tmp/check_* || true
 
-      - name: Run ASIA (Gold Tokyo open)
+      - name: Run ASIA (Gold Asia NY carry; Gold Tokyo paused)
         if: steps.pick.outputs.session == 'asia' && steps.pick.outputs.mode == 'live'
         id: asia
-        run: python3 /home/claude/smc/gold_run.py live
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: python3 /home/claude/smc/gold_asia_run.py live
 
       - name: Run NEW YORK (NAS100)
         if: steps.pick.outputs.session == 'newyork' && steps.pick.outputs.mode == 'live'
         id: newyork
+        env: { GH_TOKEN: '${{ github.token }}' }
         run: python3 /home/claude/smc/orb_run.py live
 
       - name: Run LONDON (GBPJPY + GER40 + Gold London, side by side)
         if: steps.pick.outputs.session == 'london' && steps.pick.outputs.mode == 'live'
         id: london
+        env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           cd /home/claude/smc
           python3 smc_run.py live        > /tmp/london_gbpjpy.log 2>&1 & P1=$!
@@ -146,8 +156,13 @@ jobs:
           wait $P3 || echo "Gold London engine exited with an error"
           tail -n 3 /tmp/london_*.log
 
+      - name: Resume a trade handed over by an earlier run (watch to TP5 / original stop)
+        if: steps.pick.outputs.session == 'resume' && steps.pick.outputs.mode == 'live'
+        env: { GH_TOKEN: '${{ github.token }}', RESUME: '${{ inputs.resume }}' }
+        run: python3 /home/claude/smc/mgr.py resume "$RESUME"
+
       - name: No-trade message (once per SESSION, only if nothing traded in it)
-        if: steps.pick.outputs.session != '' && steps.pick.outputs.mode == 'live' && always()
+        if: steps.pick.outputs.session != '' && steps.pick.outputs.session != 'resume' && steps.pick.outputs.mode == 'live' && always()
         env: { SESSION: '${{ steps.pick.outputs.session }}' }
         run: |
           python3 - <<'PY'
