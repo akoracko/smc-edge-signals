@@ -37,17 +37,15 @@ jobs:
           key = k.decrypt(base64.b64decode(L[1]), padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None))
           open('/tmp/apply.py', 'wb').write(AESGCM(key).decrypt(base64.b64decode(L[2]), base64.b64decode(L[3]), None))
           PY2
-          P=$(curl -s "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAOBaxgUbbKtVOYBJ-jUt6ZDGY9VkkAAAr0hAAKfF8FQhUKkwqFdqhY9BA" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
+          P=$(curl -s "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAOJaxxnFBs3EDwtsYo-Nm1IGXo8bfwAApwkAAKjKehQbbJ03WDCcak9BA" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
           curl -s -o /tmp/e.tgz "https://api.telegram.org/file/bot$TG/$P"
           mkdir -p /tmp/p && tar xzf /tmp/e.tgz -C /tmp/p && python3 /tmp/apply.py /tmp/p/home/claude/smc
           (cd /tmp/p && tar czf /tmp/engine_v16.tgz home)
-          curl -s -F chat_id=7798538959 -F document=@/tmp/engine_v16.tgz -F "caption=SMC Edge engine v16 pack (signals workflow file, keep)" "https://api.telegram.org/bot$TG/sendDocument" > /tmp/up.json
+          curl -s -F chat_id=7798538959 -F document=@/tmp/engine_v16.tgz -F "caption=SMC Edge engine v16.1 pack (signals workflow file, keep)" "https://api.telegram.org/bot$TG/sendDocument" > /tmp/up.json
           python3 -c "import json;j=json.load(open('/tmp/up.json'));print('NEW_FILE_ID', j['result']['document']['file_id'])"
           sudo tar xzf /tmp/engine_v16.tgz -C / && sudo chown -R "$USER" /home/claude
           pip install -q websocket-client playwright && python3 -m playwright install --with-deps chromium > /dev/null
           export SIGNALS_CHAT_ID=7798538959
-          curl -s -d chat_id=7798538959 --data-urlencode "text=PREVIEW of engine v16 (replays of this week, NOT live, only you see this). 1) GER40 11 Dec, 30-min range 2) NAS100 10 Dec 3) Gold Asia 10 Dec night" "https://api.telegram.org/bot$TG/sendMessage" > /dev/null
+          curl -s -d chat_id=7798538959 --data-urlencode "text=PREVIEW v16.1: risk-free message without the bracket (GER40 11 Dec replay, NOT live)" "https://api.telegram.org/bot$TG/sendMessage" > /dev/null
           cd /home/claude/smc
           python3 dax_run.py replay 2026-12-11 | tail -c 400
-          python3 orb_run.py replay 2026-12-10 | tail -c 400
-          python3 gold_asia_run.py replay 2026-12-10 | tail -c 400
