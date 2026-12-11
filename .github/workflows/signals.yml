@@ -1,15 +1,15 @@
 name: SMC Edge signals
 
-# Runs every SMC Edge signal session on GitHub's servers (no PC, no Claude usage). Engine v17 (12 Dec 2026: GER40 London momentum + NAS100 NY momentum IN, GBPJPY + Gold London OUT (Ako OK); break-even message "ASSET - PROFITS PROTECTED, 0 RISK, 0 STRESS ✅" (Ako OK); GER40 back to 15-min, Gold Tokyo back on, Gold Asia off — real-engine 3-year test).
+# Runs every SMC Edge signal session on GitHub's servers (no PC, no Claude usage). Engine v18 (12 Dec 2026, Ako OK: ONE strategy per market — JPN225 Tokyo open, GER40 + GBPJPY Frankfurt prev-day break, GBPUSD London momentum, NAS100 + Gold NY open; never two trades on one market). Before that v17 (12 Dec 2026: GER40 London momentum + NAS100 NY momentum IN, GBPJPY + Gold London OUT (Ako OK); break-even message "ASSET - PROFITS PROTECTED, 0 RISK, 0 STRESS ✅" (Ako OK); GER40 back to 15-min, Gold Tokyo back on, Gold Asia off — real-engine 3-year test).
 # v16: every trade is watched until TP5 or the original stop (no cut-off; after ~5h a 'resume' run takes over), risk-free /
 # PROFITS PROTECTED wording, one message per TP, GER40 30-min range, Gold London off while gold's 200-day average falls,
 # Gold Tokyo paused -> Gold Asia NY carry. Sessions run side by side (one concurrency group per session).
 # The strategy engine is NOT in this repo: it is downloaded at run time from Telegram with the secret bot token.
-#   ASIA     Gold Tokyo-open ORB (Mon–Thu nights)
-#   LONDON   06:35 UK  GBPJPY + GER40 Frankfurt-open ORB + Gold London-open ORB (run side by side, Mon–Fri)
-#   NEW YORK 09:05 NY  NAS100 New York-open ORB (Mon–Fri)
+#   ASIA     JPN225 Tokyo open (Sun–Thu nights UK = Mon–Fri Tokyo)
+#   LONDON   GER40 + GBPJPY (07:00 UK) and GBPUSD (08:00 UK), side by side, Mon–Fri
+#   NEW YORK NAS100 + Gold (9:30 NY open, 60-min range), side by side, Mon–Fri
 # Started every 20 min by dispatcher.yml (outside timer, auto=true), crons below = backup; the "pick" step reads the local clock at the moment the run
-# starts (London 06:15-09:00 UK, New York 08:00-10:30 NY, Asia 21:00-23:30 UK). The first run in the window starts the
+# starts (London 06:15-09:00 UK, New York 08:00-10:30 NY, Asia 23:00-23:50 UK Sun-Thu). The first run in the window starts the
 # session; later runs queue (one workflow at a time) and the dedupe skips them. Engines wait for their own ranges.
 on:
   schedule:
@@ -20,7 +20,7 @@ on:
     - cron: '0,20 5,6,7 * * 1-5' # LONDON
     - cron: '40 11,12,13 * * 1-5'  # NEW YORK window (NY 08:00-10:30)
     - cron: '0,20 12,13,14 * * 1-5' # NEW YORK
-    - cron: '0,20,40 20,21,22 * * 1-4'  # ASIA window (UK 21:00-23:30, Mon-Thu nights)
+    - cron: '0,20,40 22,23 * * 0-4'  # ASIA window (UK 23:00-23:50, Sun-Thu nights)
   workflow_dispatch:
     inputs:
       session:
@@ -77,7 +77,7 @@ jobs:
               um = uk.hour * 60 + uk.minute; nm = ny.hour * 60 + ny.minute
               if uk.weekday() < 5 and 6*60+15 <= um < 9*60: sess = 'london'
               elif ny.weekday() < 5 and 8*60 <= nm < 10*60+30: sess = 'newyork'
-              elif uk.weekday() < 4 and 21*60 <= um < 23*60+30: sess = 'asia'
+              elif (uk.weekday() < 4 or uk.weekday() == 6) and 23*60 <= um < 23*60+50: sess = 'asia'   # v18: late start so the 6h job covers the whole Tokyo entry window
           # DEDUPE: if another run of this workflow already started this session's live step in the last 3h, skip.
           if sess in ('asia', 'newyork', 'london') and mode == 'live':
               import json, urllib.request
@@ -104,15 +104,15 @@ jobs:
         if: steps.pick.outputs.session != ''
         with: { python-version: '3.12' }
 
-      - name: Install engine v16 (downloaded from Telegram, token is a secret)
+      - name: Install engine v18 (downloaded from Telegram, token is a secret)
         if: steps.pick.outputs.session != ''
         env: { TG: '${{ secrets.TG_BOT_TOKEN }}' }
         run: |
           mkdir -p ~/.smc && umask 077 && printf '%s' "$TG" > ~/.smc/token
-          P=$(curl -s "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAP2axx_8bfzIMlwdyEjSNssPP-pHTEAAs8kAAKjKehQ29MW-0y5rIA9BA" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
+          P=$(curl -s "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAIBOGsciXEODt3tvogt1iNoplsc4YwDAALWJAACoynoUODnZb8PN9bBPQQ" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
           curl -s -o /tmp/e.tgz "https://api.telegram.org/file/bot$TG/$P"
           sudo tar xzf /tmp/e.tgz -C / && sudo chown -R "$USER" /home/claude
-          ls /home/claude/smc/dax_run.py /home/claude/smc/ger40_momo_run.py /home/claude/smc/nas_momo_run.py /home/claude/smc/mgr.py
+          ls /home/claude/smc/edge_core.py /home/claude/smc/e6_jpn_run.py /home/claude/smc/e6_ger_run.py /home/claude/smc/e6_gj_run.py /home/claude/smc/e6_gu_run.py /home/claude/smc/e6_nas_run.py /home/claude/smc/e6_gold_run.py /home/claude/smc/mgr.py
           pip install -q websocket-client playwright
           python3 -m playwright install --with-deps chromium > /dev/null
 
@@ -122,7 +122,7 @@ jobs:
           cd /home/claude/smc && python3 - <<'PY'
           import sys, importlib.util
           sys.path.insert(0, '/home/claude/smc')
-          for name in ('gold_run', 'gold_london_run', 'dax_run', 'orb_run'):
+          for name in ('e6_jpn_run', 'e6_ger_run', 'e6_gj_run', 'e6_gu_run', 'e6_nas_run', 'e6_gold_run'):
               spec = importlib.util.spec_from_file_location(name, f'/home/claude/smc/{name}.py'); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
               B = m.bars('5', 400); k = len(B) - 15; e = B[k][4]; risk = abs(B[k][2] - B[k][3]) or 1
               out = m.render(B, k, len(B) - 1, e, e - risk, e + 5 * risk, f'/tmp/check_{name}.png')
@@ -130,34 +130,39 @@ jobs:
           PY
           ls -la /tmp/check_* || true
 
-      - name: Run ASIA (Gold Tokyo open)
+      - name: Run ASIA (JPN225 Tokyo open)
         if: steps.pick.outputs.session == 'asia' && steps.pick.outputs.mode == 'live'
         id: asia
         env: { GH_TOKEN: '${{ github.token }}' }
-        run: python3 /home/claude/smc/gold_run.py live
+        run: |
+          cd /home/claude/smc
+          python3 e6_jpn_run.py live > /tmp/asia_jpn.log 2>&1 || echo "JPN225 engine exited with an error"
+          tail -n 3 /tmp/asia_*.log
 
-      - name: Run NEW YORK (NAS100 open + NAS100 momentum, side by side)
+      - name: Run NEW YORK (NAS100 + Gold, side by side)
         if: steps.pick.outputs.session == 'newyork' && steps.pick.outputs.mode == 'live'
         id: newyork
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           cd /home/claude/smc
-          python3 orb_run.py live      > /tmp/ny_orb.log 2>&1 & P1=$!
-          python3 nas_momo_run.py live > /tmp/ny_momo.log 2>&1 & P2=$!
-          wait $P1 || echo "NAS100 open engine exited with an error"
-          wait $P2 || echo "NAS100 momentum engine exited with an error"
+          python3 e6_nas_run.py live  > /tmp/ny_nas.log 2>&1 & P1=$!
+          python3 e6_gold_run.py live > /tmp/ny_gold.log 2>&1 & P2=$!
+          wait $P1 || echo "NAS100 engine exited with an error"
+          wait $P2 || echo "Gold engine exited with an error"
           tail -n 3 /tmp/ny_*.log
 
-      - name: Run LONDON (GER40 Frankfurt + GER40 London momentum, side by side)
+      - name: Run LONDON (GER40 + GBPJPY + GBPUSD, side by side)
         if: steps.pick.outputs.session == 'london' && steps.pick.outputs.mode == 'live'
         id: london
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           cd /home/claude/smc
-          python3 dax_run.py live        > /tmp/london_dax.log 2>&1 & P1=$!
-          python3 ger40_momo_run.py live > /tmp/london_momo.log 2>&1 & P2=$!
-          wait $P1 || echo "GER40 Frankfurt engine exited with an error"
-          wait $P2 || echo "GER40 momentum engine exited with an error"
+          python3 e6_ger_run.py live > /tmp/london_ger.log 2>&1 & P1=$!
+          python3 e6_gj_run.py live  > /tmp/london_gj.log 2>&1 & P2=$!
+          python3 e6_gu_run.py live  > /tmp/london_gu.log 2>&1 & P3=$!
+          wait $P1 || echo "GER40 engine exited with an error"
+          wait $P2 || echo "GBPJPY engine exited with an error"
+          wait $P3 || echo "GBPUSD engine exited with an error"
           tail -n 3 /tmp/london_*.log
 
       - name: Resume a trade handed over by an earlier run (watch to TP5 / original stop)
@@ -173,12 +178,9 @@ jobs:
           import json, os, datetime as dt, urllib.request, urllib.parse
           from zoneinfo import ZoneInfo
           S = os.environ['SESSION']; home = os.path.expanduser('~/.smc')
-          if S == 'asia':
-              day = (dt.datetime.now(ZoneInfo('Europe/London')) - dt.timedelta(hours=12)).date(); files = [f'gold_result_{day}.json']; label = 'Asia'
-          elif S == 'newyork':
-              day = dt.datetime.now(ZoneInfo('America/New_York')).date(); files = [f'orb_result_{day}.json', f'nasmomo_result_{day}.json']; label = 'New York'
-          else:
-              day = dt.datetime.now(ZoneInfo('Europe/London')).date(); files = [f'dax_result_{day}.json', f'germomo_result_{day}.json']; label = 'London'
+          if S == 'asia': files = ['e6jpn_last.json']; label = 'Asia'
+          elif S == 'newyork': files = ['e6nas_last.json', 'e6gold_last.json']; label = 'New York'
+          else: files = ['e6ger_last.json', 'e6gj_last.json', 'e6gu_last.json']; label = 'London'
           res = []
           for f in files:
               p = os.path.join(home, f)
@@ -201,6 +203,8 @@ jobs:
           name: result-${{ steps.pick.outputs.session }}-${{ github.run_id }}
           path: |
             ~/.smc/*result_*.json
+            ~/.smc/*_last.json
+            /tmp/asia_*.log
             /tmp/check_*
             /tmp/london_*.log
             /tmp/ny_*.log
