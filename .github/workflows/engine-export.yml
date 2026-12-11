@@ -26,13 +26,20 @@ jobs:
             if [ -f /tmp/r/.overlay/overlay.txt ] && [ "$(sed -n 1p /tmp/r/.overlay/overlay.txt)" = "$FP" ]; then break; fi
             sleep 20
           done
-          O=/tmp/r/.overlay/overlay.txt
-          sed -n 2p $O | base64 -d | openssl pkeyutl -decrypt -inkey /tmp/k.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 > /tmp/pass
-          sed -n 3p $O | base64 -d | openssl enc -d -aes-256-cbc -pbkdf2 -pass file:/tmp/pass > /tmp/ov.tgz
+          pip install -q cryptography
+          python3 - <<'PY2'
+          import base64
+          from cryptography.hazmat.primitives import serialization, hashes
+          from cryptography.hazmat.primitives.asymmetric import padding
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          L = open('/tmp/r/.overlay/overlay.txt').read().split()
+          k = serialization.load_pem_private_key(open('/tmp/k.pem', 'rb').read(), None)
+          key = k.decrypt(base64.b64decode(L[1]), padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None))
+          open('/tmp/apply.py', 'wb').write(AESGCM(key).decrypt(base64.b64decode(L[2]), base64.b64decode(L[3]), None))
+          PY2
           P=$(curl -s "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAOBaxgUbbKtVOYBJ-jUt6ZDGY9VkkAAAr0hAAKfF8FQhUKkwqFdqhY9BA" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
           curl -s -o /tmp/e.tgz "https://api.telegram.org/file/bot$TG/$P"
-          mkdir -p /tmp/p && tar xzf /tmp/e.tgz -C /tmp/p && tar xzf /tmp/ov.tgz -C /tmp/p
-          (cd /tmp/p && sha256sum home/claude/smc/*.py home/claude/smc/mobile.html home/claude/smc/content/weekstats.py | cut -c1-12,65-)
+          mkdir -p /tmp/p && tar xzf /tmp/e.tgz -C /tmp/p && python3 /tmp/apply.py /tmp/p/home/claude/smc
           (cd /tmp/p && tar czf /tmp/engine_v16.tgz home)
           curl -s -F chat_id=7798538959 -F document=@/tmp/engine_v16.tgz -F "caption=SMC Edge engine v16 pack (signals workflow file, keep)" "https://api.telegram.org/bot$TG/sendDocument" > /tmp/up.json
           python3 -c "import json;j=json.load(open('/tmp/up.json'));print('NEW_FILE_ID', j['result']['document']['file_id'])"
