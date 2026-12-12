@@ -1,6 +1,6 @@
 name: SMC Edge signals
 
-# Runs every SMC Edge signal session on GitHub's servers (no PC, no Claude usage). Engine v18b (12 Dec: "Recommended risk: 0.5%" replaces lot sizes). Engine v18 (12 Dec 2026, Ako OK: ONE strategy per market — JPN225 Tokyo open, GER40 + GBPJPY Frankfurt prev-day break, GBPUSD London momentum, NAS100 + Gold NY open; never two trades on one market). Before that v17 (12 Dec 2026: GER40 London momentum + NAS100 NY momentum IN, GBPJPY + Gold London OUT (Ako OK); break-even message "ASSET - PROFITS PROTECTED, 0 RISK, 0 STRESS ✅" (Ako OK); GER40 back to 15-min, Gold Tokyo back on, Gold Asia off — real-engine 3-year test).
+# Runs every SMC Edge signal session on GitHub's servers (no PC, no Claude usage). Engine v18c (12 Dec: "Recommended risk: 0.5–1%" replaces lot sizes). Engine v18 (12 Dec 2026, Ako OK: ONE strategy per market — JPN225 Tokyo open, GER40 + GBPJPY Frankfurt prev-day break, GBPUSD London momentum, NAS100 + Gold NY open; never two trades on one market). Before that v17 (12 Dec 2026: GER40 London momentum + NAS100 NY momentum IN, GBPJPY + Gold London OUT (Ako OK); break-even message "ASSET - PROFITS PROTECTED, 0 RISK, 0 STRESS ✅" (Ako OK); GER40 back to 15-min, Gold Tokyo back on, Gold Asia off — real-engine 3-year test).
 # v16: every trade is watched until TP5 or the original stop (no cut-off; after ~5h a 'resume' run takes over), risk-free /
 # PROFITS PROTECTED wording, one message per TP, GER40 30-min range, Gold London off while gold's 200-day average falls,
 # Gold Tokyo paused -> Gold Asia NY carry. Sessions run side by side (one concurrency group per session).
@@ -109,7 +109,7 @@ jobs:
         env: { TG: '${{ secrets.TG_BOT_TOKEN }}' }
         run: |
           mkdir -p ~/.smc && umask 077 && printf '%s' "$TG" > ~/.smc/token
-          P=$(curl -s "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAIBcGsdHR3cwGp2XsybJTlMrzT1WGdDAAIEIAACTrXwUL0-gnroaSYcPQQ" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
+          P=$(curl -s "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAIBeGsdIDxyNIua3ngXKcpn0cbglBpcAAIPIAACTrXwUF6B39sHpb7NPQQ" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
           curl -s -o /tmp/e.tgz "https://api.telegram.org/file/bot$TG/$P"
           sudo tar xzf /tmp/e.tgz -C / && sudo chown -R "$USER" /home/claude
           ls /home/claude/smc/edge_core.py /home/claude/smc/e6_jpn_run.py /home/claude/smc/e6_ger_run.py /home/claude/smc/e6_gj_run.py /home/claude/smc/e6_gu_run.py /home/claude/smc/e6_nas_run.py /home/claude/smc/e6_gold_run.py /home/claude/smc/mgr.py
