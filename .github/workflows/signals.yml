@@ -109,8 +109,8 @@ jobs:
         env: { TG: '${{ secrets.TG_BOT_TOKEN }}' }
         run: |
           mkdir -p ~/.smc && umask 077 && printf '%s' "$TG" > ~/.smc/token
-          P=$(curl -s "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAIBeGsdIDxyNIua3ngXKcpn0cbglBpcAAIPIAACTrXwUF6B39sHpb7NPQQ" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
-          curl -s -o /tmp/e.tgz "https://api.telegram.org/file/bot$TG/$P"
+          P=$(curl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAIBeGsdIDxyNIua3ngXKcpn0cbglBpcAAIPIAACTrXwUF6B39sHpb7NPQQ" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
+          curl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 -o /tmp/e.tgz "https://api.telegram.org/file/bot$TG/$P"
           sudo tar xzf /tmp/e.tgz -C / && sudo chown -R "$USER" /home/claude
           ls /home/claude/smc/edge_core.py /home/claude/smc/e6_jpn_run.py /home/claude/smc/e6_ger_run.py /home/claude/smc/e6_gj_run.py /home/claude/smc/e6_gu_run.py /home/claude/smc/e6_nas_run.py /home/claude/smc/e6_gold_run.py /home/claude/smc/mgr.py
           pip install -q websocket-client playwright
