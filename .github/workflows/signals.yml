@@ -123,6 +123,17 @@ jobs:
               if 'Recommended risk' in s2: left.append(p.name)
           print('risk text left in:', left or 'none')
           PY
+          python3 - <<'PY' # Ako/MASTER 16 Dec: TP hype lines must not clash with the TP number (no "first"/"start" on TP2+). Logs counts only.
+          import pathlib
+          FIX = {'first one in the bag already': 'in the bag already', "that's how we start the day": "that's how we do it"}
+          n = 0
+          for p in pathlib.Path('/home/claude/smc').glob('*.py'):
+              s = p.read_text(); s2 = s
+              for a, b in FIX.items(): s2 = s2.replace(a, b)
+              if s2 != s: p.write_text(s2); n += 1
+          left = [p.name for p in pathlib.Path('/home/claude/smc').glob('*.py') if any(a in p.read_text() for a in FIX)]
+          print('hype lines fixed in', n, 'file(s); old lines left in:', left or 'none')
+          PY
           ls /home/claude/smc/edge_core.py /home/claude/smc/e6_jpn_run.py /home/claude/smc/e6_ger_run.py /home/claude/smc/e6_gj_run.py /home/claude/smc/e6_gu_run.py /home/claude/smc/e6_nas_run.py /home/claude/smc/e6_gold_run.py /home/claude/smc/mgr.py
           pip install -q websocket-client playwright
           python3 -m playwright install --with-deps chromium > /dev/null
