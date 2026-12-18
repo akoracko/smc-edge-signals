@@ -1,0 +1,232 @@
+name: Free Signals Room (GER40)
+
+# Runs every SMC Edge signal session on GitHub's servers (no PC, no Claude usage). Engine v18c (12 Dec: "Recommended risk: 0.5–1%" replaces lot sizes). Engine v18 (12 Dec 2026, Ako OK: ONE strategy per market — JPN225 Tokyo open, GER40 + GBPJPY Frankfurt prev-day break, GBPUSD London momentum, NAS100 + Gold NY open; never two trades on one market). Before that v17 (12 Dec 2026: GER40 London momentum + NAS100 NY momentum IN, GBPJPY + Gold London OUT (Ako OK); break-even message "ASSET - PROFITS PROTECTED, 0 RISK, 0 STRESS ✅" (Ako OK); GER40 back to 15-min, Gold Tokyo back on, Gold Asia off — real-engine 3-year test).
+# v16: every trade is watched until TP5 or the original stop (no cut-off; after ~5h a 'resume' run takes over), risk-free /
+# PROFITS PROTECTED wording, one message per TP, GER40 30-min range, Gold London off while gold's 200-day average falls,
+# Gold Tokyo paused -> Gold Asia NY carry. Sessions run side by side (one concurrency group per session).
+# The strategy engine is NOT in this repo: it is downloaded at run time from Telegram with the secret bot token.
+#   ASIA     JPN225 Tokyo open (Sun–Thu nights UK = Mon–Fri Tokyo)
+#   LONDON   GER40 + GBPJPY (07:00 UK) and GBPUSD (08:00 UK), side by side, Mon–Fri
+#   NEW YORK NAS100 + Gold (9:30 NY open, 60-min range), side by side, Mon–Fri
+# Started every 20 min by dispatcher.yml (outside timer, auto=true), crons below = backup; the "pick" step reads the local clock at the moment the run
+# starts (London 06:15-09:00 UK, New York 08:00-10:30 NY, Asia 23:00-23:50 UK Sun-Thu). The first run in the window starts the
+# session; later runs queue (one workflow at a time) and the dedupe skips them. Engines wait for their own ranges.
+on:
+  schedule:
+    # 9 Dec fix: GitHub started this morning's runs 45-70 min late and dropped some, and the old pick step threw away
+    # anything >50 min late, so London never ran. Now: many early crons (UTC, cover summer + winter), the session is
+    # picked from the LOCAL clock when the run actually starts, and the dedupe below stops double posting.
+    - cron: '40 4,5,6 * * 1-5'   # LONDON window (UK 06:15-09:00)
+    - cron: '0,20 5,6,7 * * 1-5' # LONDON
+  workflow_dispatch:
+    inputs:
+      session:
+        description: 'london / newyork / asia / resume'
+        required: true
+        default: 'london'
+      mode:
+        description: 'check = test data + charts, post nothing · live = run the real session now'
+        required: true
+        default: 'check'
+      auto:
+        description: 'true = started by the dispatcher (behaves like the schedule)'
+        required: false
+        default: 'false'
+      resume:
+        description: 'internal: open-trade state handed over by an engine (session=resume)'
+        required: false
+        default: ''
+
+concurrency:   # one queue per session, so a long London trade never blocks New York; each hand-over run is on its own
+  group: free-signals-${{ inputs.session == 'resume' && format('resume-{0}', github.run_id) || inputs.session || ((contains(github.event.schedule, ' 4,5,6 ') || contains(github.event.schedule, ' 5,6,7 ')) && 'london' || ((contains(github.event.schedule, '11,12,13') || contains(github.event.schedule, '12,13,14')) && 'newyork' || 'asia')) }}
+  cancel-in-progress: false
+
+permissions:
+  actions: write   # v16: an engine hands an open trade over to a fresh run before GitHub's 6-hour limit
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    env:
+      SIGNALS_CHAT_ID: '-1005667126911'   # the free Signals Room (GER40 only). Fork of signals.yml, 18 Dec 2026.
+    timeout-minutes: 360
+    steps:
+      - name: Pick the session (local-clock guard)
+        id: pick
+        env:
+          SCHED: ${{ github.event.schedule }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          IN_SESSION: ${{ inputs.session }}
+          IN_MODE: ${{ inputs.mode }}
+          IN_AUTO: ${{ inputs.auto }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import os, datetime as dt
+          from zoneinfo import ZoneInfo
+          UK = ZoneInfo('Europe/London'); NY = ZoneInfo('America/New_York')
+          s = os.environ.get('SCHED', ''); now = dt.datetime.now(dt.timezone.utc)
+          sess = ''; mode = 'live'
+          if not s and os.environ.get('IN_AUTO') != 'true':
+              sess = os.environ.get('IN_SESSION', 'london'); mode = os.environ.get('IN_MODE', 'check')
+          else:
+              uk = now.astimezone(UK); ny = now.astimezone(NY)
+              um = uk.hour * 60 + uk.minute; nm = ny.hour * 60 + ny.minute
+              if uk.weekday() < 5 and 6*60+15 <= um < 9*60: sess = 'london'
+              elif ny.weekday() < 5 and 8*60 <= nm < 10*60+30: sess = 'newyork'
+              elif (uk.weekday() < 4 or uk.weekday() == 6) and 23*60 <= um < 23*60+50: sess = 'asia'   # v18: late start so the 6h job covers the whole Tokyo entry window
+          # DEDUPE: if another run of this workflow already started this session's live step in the last 3h, skip.
+          if sess in ('asia', 'newyork', 'london') and mode == 'live':
+              import json, urllib.request
+              STEP = {'asia': 'Run ASIA', 'newyork': 'Run NEW YORK', 'london': 'Run LONDON'}[sess]
+              H = {'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'}
+              def get(u): return json.loads(urllib.request.urlopen(urllib.request.Request(u, headers=H), timeout=30).read())
+              try:
+                  since = (now - dt.timedelta(hours=3)).strftime('%Y-%m-%dT%H:%M:%SZ')
+                  runs = get(f"https://api.github.com/repos/{os.environ['REPO']}/actions/workflows/free_signals.yml/runs?per_page=30&created=>={since}")['workflow_runs']
+                  for r in runs:
+                      if str(r['id']) == os.environ['RUN_ID']: continue
+                      for j in get(r['jobs_url'])['jobs']:
+                          for st in j.get('steps', []):
+                              if st['name'].startswith(STEP) and st.get('conclusion') != 'skipped' and st.get('status') in ('in_progress', 'completed'):
+                                  sess = ''
+              except Exception as ex:
+                  import sys; print('dedupe check failed:', ex, file=sys.stderr)
+              if not sess: import sys; print('session already running/ran in another run → skip', file=sys.stderr)
+          print(f"session={sess}"); print(f"mode={mode}")
+          PY
+          cat "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@v5
+        if: steps.pick.outputs.session != ''
+        with: { python-version: '3.12' }
+
+      - name: Install engine v18 (downloaded from Telegram, token is a secret)
+        if: steps.pick.outputs.session != ''
+        env: { TG: '${{ secrets.TG_BOT_TOKEN }}' }
+        run: |
+          mkdir -p ~/.smc && umask 077 && printf '%s' "$TG" > ~/.smc/token
+          P=$(curl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAIBeGsdIDxyNIua3ngXKcpn0cbglBpcAAIPIAACTrXwUF6B39sHpb7NPQQ" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
+          curl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 -o /tmp/e.tgz "https://api.telegram.org/file/bot$TG/$P"
+          sudo tar xzf /tmp/e.tgz -C / && sudo chown -R "$USER" /home/claude
+          python3 - <<'PY' # Ako 14 Dec: NO recommended-risk line on any signal (all engine files, logged)
+          import re, pathlib
+          left = []
+          for p in pathlib.Path('/home/claude/smc').glob('*.py'):
+              s = p.read_text()
+              s2 = re.sub(r"lot = '[^']*Recommended risk[^']*'", "lot = ''", s)
+              s2 = re.sub(r"(\\n)*Recommended risk:[^'\"\n]*", "", s2)
+              if s2 != s: p.write_text(s2); print('risk line removed from', p.name)
+              if 'Recommended risk' in s2: left.append(p.name)
+          print('risk text left in:', left or 'none')
+          PY
+          python3 - <<'PY' # Ako/MASTER 16 Dec: TP hype lines must not clash with the TP number (no "first"/"start" on TP2+). Logs counts only.
+          import pathlib
+          FIX = {'first one in the bag already': 'in the bag already', "that's how we start the day": "that's how we do it"}
+          n = 0
+          for p in pathlib.Path('/home/claude/smc').glob('*.py'):
+              s = p.read_text(); s2 = s
+              for a, b in FIX.items(): s2 = s2.replace(a, b)
+              if s2 != s: p.write_text(s2); n += 1
+          left = [p.name for p in pathlib.Path('/home/claude/smc').glob('*.py') if any(a in p.read_text() for a in FIX)]
+          print('hype lines fixed in', n, 'file(s); old lines left in:', left or 'none')
+          PY
+          ls /home/claude/smc/edge_core.py /home/claude/smc/e6_jpn_run.py /home/claude/smc/e6_ger_run.py /home/claude/smc/e6_gj_run.py /home/claude/smc/e6_gu_run.py /home/claude/smc/e6_nas_run.py /home/claude/smc/e6_gold_run.py /home/claude/smc/mgr.py
+          pip install -q websocket-client playwright
+          python3 -m playwright install --with-deps chromium > /dev/null
+
+      - name: Free room fork - hand-overs resume THIS workflow
+        if: steps.pick.outputs.session != ''
+        run: sed -i 's#workflows/signals.yml/dispatches#workflows/free_signals.yml/dispatches#' /home/claude/smc/mgr.py && grep -c free_signals.yml /home/claude/smc/mgr.py
+
+      - name: Check (data + charts for every market, posts nothing)
+        if: steps.pick.outputs.session != '' && steps.pick.outputs.mode == 'check'
+        run: |
+          cd /home/claude/smc && python3 - <<'PY'
+          import sys, importlib.util
+          sys.path.insert(0, '/home/claude/smc')
+          for name in ('e6_jpn_run', 'e6_ger_run', 'e6_gj_run', 'e6_gu_run', 'e6_nas_run', 'e6_gold_run'):
+              spec = importlib.util.spec_from_file_location(name, f'/home/claude/smc/{name}.py'); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+              B = m.bars('5', 400); k = len(B) - 15; e = B[k][4]; risk = abs(B[k][2] - B[k][3]) or 1
+              out = m.render(B, k, len(B) - 1, e, e - risk, e + 5 * risk, f'/tmp/check_{name}.png')
+              print(name, 'bars', len(B), 'last', B[-1], 'chart', out)
+          PY
+          ls -la /tmp/check_* || true
+
+      - name: Run ASIA (JPN225 Tokyo open)
+        if: steps.pick.outputs.session == 'asia' && steps.pick.outputs.mode == 'live'
+        id: asia
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cd /home/claude/smc
+          python3 e6_jpn_run.py live > /tmp/asia_jpn.log 2>&1 || echo "JPN225 engine exited with an error"
+          tail -n 3 /tmp/asia_*.log
+
+      - name: Run NEW YORK (NAS100 + Gold, side by side)
+        if: steps.pick.outputs.session == 'newyork' && steps.pick.outputs.mode == 'live'
+        id: newyork
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cd /home/claude/smc
+          python3 e6_nas_run.py live  > /tmp/ny_nas.log 2>&1 & P1=$!
+          python3 e6_gold_run.py live > /tmp/ny_gold.log 2>&1 & P2=$!
+          wait $P1 || echo "NAS100 engine exited with an error"
+          wait $P2 || echo "Gold engine exited with an error"
+          tail -n 3 /tmp/ny_*.log
+
+      - name: Run LONDON (GER40 + GBPJPY + GBPUSD, side by side)
+        if: steps.pick.outputs.session == 'london' && steps.pick.outputs.mode == 'live'
+        id: london
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cd /home/claude/smc
+          python3 e6_ger_run.py live > /tmp/london_ger.log 2>&1 & P1=$!
+          wait $P1 || echo "GER40 engine exited with an error"
+          tail -n 3 /tmp/london_*.log
+
+      - name: Resume a trade handed over by an earlier run (watch to TP5 / original stop)
+        if: steps.pick.outputs.session == 'resume' && steps.pick.outputs.mode == 'live'
+        env: { GH_TOKEN: '${{ github.token }}', RESUME: '${{ inputs.resume }}' }
+        run: python3 /home/claude/smc/mgr.py resume "$RESUME"
+
+      - name: No-trade message (once per SESSION, only if nothing traded in it)
+        if: steps.pick.outputs.session != '' && steps.pick.outputs.session != 'resume' && steps.pick.outputs.mode == 'live' && always()
+        env: { SESSION: '${{ steps.pick.outputs.session }}' }
+        run: |
+          python3 - <<'PY'
+          import json, os, datetime as dt, urllib.request, urllib.parse
+          from zoneinfo import ZoneInfo
+          S = os.environ['SESSION']; home = os.path.expanduser('~/.smc')
+          if S == 'asia': files = ['e6jpn_last.json']; label = 'Asia'
+          elif S == 'newyork': files = ['e6nas_last.json', 'e6gold_last.json']; label = 'New York'
+          else: files = ['e6ger_last.json']; label = 'London'
+          res = []
+          for f in files:
+              p = os.path.join(home, f)
+              if not os.path.exists(p): print('missing', f, '→ technical problem, no message'); raise SystemExit
+              res.append(json.load(open(p)))
+          print(res)
+          if all(r.get('result') == 'no setup' and not r.get('signal') for r in res):
+              T = open(os.path.join(home, 'token')).read().strip()
+              txt = f"No trades for this session ({label}).\n\nWe stay patient. We only execute when there's an A+ setup."
+              d = urllib.parse.urlencode({'chat_id': '-1005667126911', 'text': txt}).encode()
+              print(urllib.request.urlopen(f'https://api.telegram.org/bot{T}/sendMessage', d).read()[:200])
+          else:
+              print('a trade was posted (or a session is still unresolved) → no message')
+          PY
+
+      - name: Keep the session results
+        if: always() && steps.pick.outputs.session != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: result-${{ steps.pick.outputs.session }}-${{ github.run_id }}
+          path: |
+            ~/.smc/*result_*.json
+            ~/.smc/*_last.json
+            /tmp/asia_*.log
+            /tmp/check_*
+            /tmp/london_*.log
+            /tmp/ny_*.log
+          if-no-files-found: ignore
