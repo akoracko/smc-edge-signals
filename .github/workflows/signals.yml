@@ -180,17 +180,15 @@ jobs:
           wait $P2 || echo "Gold engine exited with an error"
           tail -n 3 /tmp/ny_*.log
 
-      - name: Run LONDON (GER40 + GBPJPY + GBPUSD, side by side)
+      - name: Run LONDON (GER40 + GBPUSD, side by side; GBPJPY removed by Ako 19 Dec)
         if: steps.pick.outputs.session == 'london' && steps.pick.outputs.mode == 'live'
         id: london
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           cd /home/claude/smc
           python3 e6_ger_run.py live > /tmp/london_ger.log 2>&1 & P1=$!
-          python3 e6_gj_run.py live  > /tmp/london_gj.log 2>&1 & P2=$!
           python3 e6_gu_run.py live  > /tmp/london_gu.log 2>&1 & P3=$!
           wait $P1 || echo "GER40 engine exited with an error"
-          wait $P2 || echo "GBPJPY engine exited with an error"
           wait $P3 || echo "GBPUSD engine exited with an error"
           tail -n 3 /tmp/london_*.log
 
@@ -209,7 +207,7 @@ jobs:
           S = os.environ['SESSION']; home = os.path.expanduser('~/.smc')
           if S == 'asia': files = ['e6jpn_last.json']; label = 'Asia'
           elif S == 'newyork': files = ['e6nas_last.json', 'e6gold_last.json']; label = 'New York'
-          else: files = ['e6ger_last.json', 'e6gj_last.json', 'e6gu_last.json']; label = 'London'
+          else: files = ['e6ger_last.json', 'e6gu_last.json']; label = 'London'
           res = []
           for f in files:
               p = os.path.join(home, f)

@@ -1,4 +1,4 @@
-name: Free Signals Room (GER40)
+name: JacobSMC Free Signals (NAS100 + Gold)
 
 # Runs every SMC Edge signal session on GitHub's servers (no PC, no Claude usage). Engine v18c (12 Dec: "Recommended risk: 0.5–1%" replaces lot sizes). Engine v18 (12 Dec 2026, Ako OK: ONE strategy per market — JPN225 Tokyo open, GER40 + GBPJPY Frankfurt prev-day break, GBPUSD London momentum, NAS100 + Gold NY open; never two trades on one market). Before that v17 (12 Dec 2026: GER40 London momentum + NAS100 NY momentum IN, GBPJPY + Gold London OUT (Ako OK); break-even message "ASSET - PROFITS PROTECTED, 0 RISK, 0 STRESS ✅" (Ako OK); GER40 back to 15-min, Gold Tokyo back on, Gold Asia off — real-engine 3-year test).
 # v16: every trade is watched until TP5 or the original stop (no cut-off; after ~5h a 'resume' run takes over), risk-free /
@@ -16,8 +16,8 @@ on:
     # 9 Dec fix: GitHub started this morning's runs 45-70 min late and dropped some, and the old pick step threw away
     # anything >50 min late, so London never ran. Now: many early crons (UTC, cover summer + winter), the session is
     # picked from the LOCAL clock when the run actually starts, and the dedupe below stops double posting.
-    - cron: '40 4,5,6 * * 1-5'   # LONDON window (UK 06:15-09:00)
-    - cron: '0,20 5,6,7 * * 1-5' # LONDON
+    - cron: '40 11,12,13 * * 1-5'  # NEW YORK window (NY 08:00-10:30)
+    - cron: '0,20 12,13,14 * * 1-5' # NEW YORK
   workflow_dispatch:
     inputs:
       session:
@@ -49,7 +49,7 @@ jobs:
   run:
     runs-on: ubuntu-latest
     env:
-      SIGNALS_CHAT_ID: '-1005667126911'   # the free Signals Room (GER40 only). Fork of signals.yml, 18 Dec 2026.
+      SIGNALS_CHAT_ID: '-1005667126911'   # JacobSMC Free Signals: NAS100 + Gold, New York session only (Ako 19 Dec). Fork of signals.yml.
     timeout-minutes: 360
     steps:
       - name: Pick the session (local-clock guard)
@@ -74,9 +74,7 @@ jobs:
           else:
               uk = now.astimezone(UK); ny = now.astimezone(NY)
               um = uk.hour * 60 + uk.minute; nm = ny.hour * 60 + ny.minute
-              if uk.weekday() < 5 and 6*60+15 <= um < 9*60: sess = 'london'
-              elif ny.weekday() < 5 and 8*60 <= nm < 10*60+30: sess = 'newyork'
-              elif (uk.weekday() < 4 or uk.weekday() == 6) and 23*60 <= um < 23*60+50: sess = 'asia'   # v18: late start so the 6h job covers the whole Tokyo entry window
+              if ny.weekday() < 5 and 8*60 <= nm < 10*60+30: sess = 'newyork'   # Free Signals: New York only   # v18: late start so the 6h job covers the whole Tokyo entry window
           # DEDUPE: if another run of this workflow already started this session's live step in the last 3h, skip.
           if sess in ('asia', 'newyork', 'london') and mode == 'live':
               import json, urllib.request
@@ -182,8 +180,7 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           cd /home/claude/smc
-          python3 e6_ger_run.py live > /tmp/london_ger.log 2>&1 & P1=$!
-          wait $P1 || echo "GER40 engine exited with an error"
+          echo 'Free Signals runs New York only (NAS100 + Gold)'
           tail -n 3 /tmp/london_*.log
 
       - name: Resume a trade handed over by an earlier run (watch to TP5 / original stop)
@@ -201,7 +198,7 @@ jobs:
           S = os.environ['SESSION']; home = os.path.expanduser('~/.smc')
           if S == 'asia': files = ['e6jpn_last.json']; label = 'Asia'
           elif S == 'newyork': files = ['e6nas_last.json', 'e6gold_last.json']; label = 'New York'
-          else: files = ['e6ger_last.json']; label = 'London'
+          else: raise SystemExit
           res = []
           for f in files:
               p = os.path.join(home, f)

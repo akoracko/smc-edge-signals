@@ -100,6 +100,8 @@ jobs:
           P=$(curl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAOCaxgWnx5UhyabsR-LyCeirKtHbAQAAsEhAAKfF8FQZCmqTZ92EKM9BA" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
           curl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 -o /tmp/e.tgz "https://api.telegram.org/file/bot$TG/$P"
           sudo tar xzf /tmp/e.tgz -C / && sudo chown -R "$USER" /home/claude
+          sed -i 's/GER40, GBPJPY, GBPUSD/GER40, GBPUSD/' /home/claude/smc/content/gameplan.py || true   # Ako 19 Dec: GBPJPY out of DWY
+          sed -i "/('e6_gj_run', 'GBPJPY'/d" /home/claude/smc/content/weekstats.py || true
           pip install -q websocket-client playwright
           if [ "${{ steps.pick.outputs.job }}" = "weekly" ]; then python3 -m playwright install --with-deps chromium > /dev/null; fi
 
