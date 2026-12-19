@@ -52,7 +52,10 @@ jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 360
+    env:
+      DWY: '1'   # DWY Management room upgrades (dwy/dwy.py): entry zone + limit, risk, reason, plan, news alerts, TP calls, stop-trading-today
     steps:
+      - uses: actions/checkout@v4
       - name: Pick the session (local-clock guard)
         id: pick
         env:
@@ -137,6 +140,10 @@ jobs:
           ls /home/claude/smc/edge_core.py /home/claude/smc/e6_jpn_run.py /home/claude/smc/e6_ger_run.py /home/claude/smc/e6_gj_run.py /home/claude/smc/e6_gu_run.py /home/claude/smc/e6_nas_run.py /home/claude/smc/e6_gold_run.py /home/claude/smc/mgr.py
           pip install -q websocket-client playwright
           python3 -m playwright install --with-deps chromium > /dev/null
+
+      - name: DWY upgrades (Ako's DWY spec, 18 Dec)
+        if: steps.pick.outputs.session != ''
+        run: python3 dwy/patch.py
 
       - name: Check (data + charts for every market, posts nothing)
         if: steps.pick.outputs.session != '' && steps.pick.outputs.mode == 'check'
