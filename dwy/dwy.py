@@ -1,13 +1,13 @@
 """DWY Management room add-on (Ako's DWY spec, 18 Dec 2026). Loaded ONLY by signals.yml (env DWY=1), never by Free Signals.
-Adds to every signal: an entry zone + limit level, risk per trade, the reason for the trade, the plan, and a news warning.
+Adds to every signal: an entry zone + limit level, the reason for the trade, the plan, and a news warning.
 Adds live calls on each TP, a news alert while a trade is open, and a stop-trading-today alert after 2 losses in a session.
-Strategy rules, entries, stops and TPs are NOT changed."""
+Strategy rules, entries, stops and TPs are NOT changed.
+NO recommended-risk line on signals: it lives in the pinned message only (Ako 14 + 15 Dec)."""
 import os, json, time, datetime as dt, urllib.request
 from zoneinfo import ZoneInfo
 
 UK = ZoneInfo('Europe/London')
 ZONE_R = 0.1          # entry zone = entry .. entry + 0.1R against you (Monte Carlo: fills worse than ~0.1R cut payout odds hard)
-RISK_TXT = '0.5% of your account per trade'   # Monte Carlo 11 Dec: taking every signal at 0.5% = lowest blow-up rate on prop rules
 MAX_LOSSES = 2        # stop trading today after 2 losses in one session
 CCY = {'GER40': ('EUR',), 'GBPJPY': ('GBP', 'JPY'), 'GBPUSD': ('GBP', 'USD'), 'XAUUSD': ('USD',), 'NAS100': ('USD',), 'JPN225': ('JPY',)}
 FEED = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json'
@@ -68,7 +68,6 @@ def entry_text(cfg, side, e, sl, tps, dec, now=None):
              f"✅ ENTRY ZONE: {_f(lo, dec)} – {_f(hi, dec)}",
              f"Price already past {_f(worst, dec)}? SKIP this one, or set a {side.upper()} LIMIT at {_f(e, dec)}.", '',
              f"SL: {_f(sl, dec)}", ''] + [f"TP{k+1}: {_f(v, dec)}" for k, v in enumerate(tps)] + ['',
-             f"📊 RISK: {RISK_TXT}",
              f"📌 WHY: {reason(cfg, side)}",
              "🎯 PLAN: set your SL + TP5 and let it run. We'll call every move here."]
     nn = news_near(n, now or time.time(), 15, 90)
