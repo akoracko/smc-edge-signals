@@ -66,14 +66,14 @@ def entry_text(cfg, side, e, sl, tps, dec, now=None):
     lo, hi = (e, worst) if side == 'buy' else (worst, e)
     lines = [f"🚨 {n} {side.upper()} NOW @ {_f(e, dec)}", '',
              f"✅ ENTRY ZONE: {_f(lo, dec)} – {_f(hi, dec)}",
-             f"Price already past {_f(worst, dec)}? SKIP this one, or set a {side.upper()} LIMIT at {_f(e, dec)}.", '',
+             f"Price already past {_f(worst, dec)}? Set a {side.upper()} LIMIT at {_f(e, dec)}.", '',
              f"SL: {_f(sl, dec)}", ''] + [f"TP{k+1}: {_f(v, dec)}" for k, v in enumerate(tps)] + ['',
              f"📌 WHY: {reason(cfg, side)}",
              "🎯 PLAN: set your SL + TP5 and let it run. We'll call every move here."]
     nn = news_near(n, now or time.time(), 15, 90)
     if nn:
         t, c, title = nn[0]
-        lines += ['', f"⚠️ NEWS at {dt.datetime.fromtimestamp(t, UK).strftime('%H:%M')} UK: {c} {title}. If your prop firm has news rules, skip this trade."]
+        lines += ['', f"⚠️ NEWS at {dt.datetime.fromtimestamp(t, UK).strftime('%H:%M')} UK: {c} {title}. Check your prop firm's news rules."]
     return '\n'.join(lines)
 
 
@@ -119,4 +119,4 @@ def news_tick(tr, name, post):
         k = f'{int(t)}{c}'
         if k in seen: continue
         seen.append(k)
-        post(f"⚠️ {name}: {c} {title} at {dt.datetime.fromtimestamp(t, UK).strftime('%H:%M')} UK\n\nIf your prop firm has news rules, close this trade now. Otherwise hold, SL + TP5 stay in place.")
+        post(f"⚠️ {name}: {c} {title} at {dt.datetime.fromtimestamp(t, UK).strftime('%H:%M')} UK\n\nCheck your prop firm's news rules. SL + TP5 stay in place.")
