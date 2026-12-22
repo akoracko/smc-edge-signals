@@ -141,6 +141,11 @@ jobs:
           pip install -q websocket-client playwright
           python3 -m playwright install --with-deps chromium > /dev/null
 
+      - name: Chart colours (Ako 22 Dec - same candles and position tool as the videos)
+        if: steps.pick.outputs.session != ''
+        continue-on-error: true   # colours can never block a signal
+        run: python3 colours/patch.py
+
       - name: DWY upgrades (Ako's DWY spec, 18 Dec)
         if: steps.pick.outputs.session != ''
         run: python3 dwy/patch.py
