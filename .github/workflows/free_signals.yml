@@ -135,6 +135,11 @@ jobs:
           pip install -q websocket-client playwright
           python3 -m playwright install --with-deps chromium > /dev/null
 
+      - name: Chart colours (Ako 22 Dec - same candles and position tool as the videos)
+        if: steps.pick.outputs.session != ''
+        continue-on-error: true   # colours can never block a signal
+        run: curl -fsSL --retry 5 https://raw.githubusercontent.com/akoracko/smc-edge-signals/main/colours/patch.py -o /tmp/colours.py && python3 /tmp/colours.py
+
       - name: Free room fork - hand-overs resume THIS workflow
         if: steps.pick.outputs.session != ''
         run: sed -i 's#workflows/signals.yml/dispatches#workflows/free_signals.yml/dispatches#' /home/claude/smc/mgr.py && grep -c free_signals.yml /home/claude/smc/mgr.py
