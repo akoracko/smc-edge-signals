@@ -50,6 +50,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SIGNALS_CHAT_ID: '-1005667126911'   # JacobSMC Free Signals: NAS100 + Gold, New York session only (Ako 19 Dec). Fork of signals.yml.
+      FORWARD_TPS_TO: '-1004385713929'   # every TAKE PROFIT is forwarded here. Now: RP POSTS PREVIEW. Switch on for real (Ako's OK): '-1003865593821' = FUNDED RAPID PASS!
     timeout-minutes: 360
     steps:
       - name: Pick the session (local-clock guard)
@@ -139,6 +140,11 @@ jobs:
         if: steps.pick.outputs.session != ''
         continue-on-error: true   # colours can never block a signal
         run: curl -fsSL --retry 5 https://raw.githubusercontent.com/akoracko/smc-edge-signals/main/colours/patch.py -o /tmp/colours.py && python3 /tmp/colours.py
+
+      - name: Forward every take profit (Ako 24 Dec)
+        if: steps.pick.outputs.session != ''
+        continue-on-error: true   # forwarding can never block a signal
+        run: mkdir -p /tmp/fwd && for f in fwd.py patch.py; do curl -fsSL --retry 5 https://raw.githubusercontent.com/akoracko/smc-edge-signals/main/forward/$f -o /tmp/fwd/$f; done && python3 /tmp/fwd/patch.py
 
       - name: Free room fork - hand-overs resume THIS workflow
         if: steps.pick.outputs.session != ''

@@ -1,0 +1,25 @@
+name: Test the take-profit forwarding
+
+# Manual only. Forwards ONE existing Free Signals message into RP POSTS PREVIEW, to prove the bot is allowed to. Posts nowhere else.
+on:
+  workflow_dispatch:
+    inputs:
+      message_id:
+        description: 'message number in the Free Signals room'
+        required: true
+
+permissions: { contents: read }
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - env: { TG: '${{ secrets.TG_BOT_TOKEN }}', MID: '${{ inputs.message_id }}' }
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.parse, urllib.request
+          d = urllib.parse.urlencode({'chat_id': '-1004385713929', 'from_chat_id': '-1005667126911', 'message_id': int(os.environ['MID'])}).encode()
+          try: print('forwarded:', json.loads(urllib.request.urlopen('https://api.telegram.org/bot' + os.environ['TG'] + '/forwardMessage', d, timeout=30).read())['ok'])
+          except urllib.error.HTTPError as ex: raise SystemExit('refused: ' + json.loads(ex.read()).get('description', ''))
+          PY
