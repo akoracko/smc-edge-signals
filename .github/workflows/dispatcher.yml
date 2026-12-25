@@ -44,7 +44,7 @@ jobs:
               if s_now in ('newyork', 'london'): fire('smc-edge-signals', 'free_signals.yml', {'session': s_now, 'mode': 'live', 'auto': 'true'}, os.environ['GH_TOKEN'])   # Free Signals: NY (NAS100 + Gold) + London (GBPJPY, Ako 25 Dec)   # JacobSMC Free Signals (NAS100 + Gold)
           con = (wd < 5 and 6*60+15 <= um < 9*60) or (wd == 5 and 10*60 <= um < 13*60) or (wd == 6 and 17*60+45 <= um < 20*60)
           if con: fire('smc-edge-signals', 'content.yml', {'job': 'gameplan', 'mode': 'live', 'auto': 'true'}, os.environ['GH_TOKEN'])
-          fc = wd < 5 and 16*60+40 <= um < 23*60
+          fc = wd < 5 and (12*60+40 <= um < 14*60+30 or 20*60+40 <= um < 23*60)   # free community charts: 13:00 idea, 21:00 as called (Ako 25 Dec)
           if fc:
               if os.environ.get('FC_PAT'): fire('fc-daily-breakdown', 'daily.yml', {'dry': 'false', 'auto': 'true'}, os.environ['FC_PAT'])
               else: print('free community: DISPATCH_PAT secret missing, relying on its own schedule')
