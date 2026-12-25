@@ -1,0 +1,18 @@
+name: Channel backup
+# Ako 25 Dec 2026: every new post in FUNDED RAPID PASS! and JacobSMC Trading Community is forwarded into the private RP CHANNEL BACKUP channel.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+concurrency: { group: channel-backup, cancel-in-progress: false }
+permissions:
+  contents: read
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Forward new channel posts to the backup channel
+        env: { TG: '${{ secrets.TG_BOT_TOKEN }}' }
+        run: python3 backup/backup.py
