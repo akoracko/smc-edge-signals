@@ -10,5 +10,8 @@ try:
         t, n = re.subn(r"(?m)^def tg\(method, data=None, files=None\):", "@__import__('fwd').wrap\ndef tg(method, data=None, files=None):", s)
         if n == 1:
             ast.parse(t); p.write_text(t); done.append(p.name)
+    g = S / 'mgr.py'
+    if g.exists():
+        c = g.read_text(); print('trade watcher sends through the wrapped sender:', len(re.findall(r"\btg\(\s*['\"]send(?:Photo|Message)", c)), 'place(s); its own direct sends:', len(re.findall(r'api\.telegram\.org|curl', c)))
     print('TP forwarding installed in:', ', '.join(done) or 'NOTHING (sender not found)')
 except Exception as ex: print('TP forwarding skipped,', type(ex).__name__, ex)
