@@ -1,8 +1,12 @@
-"""Forwards every TAKE PROFIT message from the Free Signals room to another channel (Ako 24 Dec 2026).
-Set by env: FORWARD_TPS_TO = channel id(s), comma separated. Empty = off. A forwarding problem can never stop or delay a signal."""
+"""Sends every TAKE PROFIT from the Free Signals room on to other channels, with a Fast Pass CTA under it (Ako 24 + 25 Dec 2026).
+Set by env: FORWARD_TPS_TO = channel id(s), comma separated. Empty = off. A forwarding problem can never stop or delay a signal.
+Each TP is FORWARDED (keeps "Forwarded from" = proof it was a real signal), then the Fast Pass CTA is sent straight under it as a reply."""
 import os, re, functools, threading
 FROM = '-1005667126911'   # JacobSMC Free Signals (the ONLY room this forwards from)
 SEEN = set()
+FPDM = 'https://t.me/m/EtgxRSD2ODk0'   # Fast Pass DM link
+CTA = ('Our free signals are cooking as always. By the way, this is included for <b>FREE</b> when you use our <b>FAST PASS</b> service.'
+         f'\n\n<b>FOR CHALLENGE PASSING:</b>\n<a href="{FPDM}"><b>👉🏻 MESSAGE US NOW TO GET YOUR ACCOUNT PASSED IN 24H</b></a>')
 
 
 def targets():
@@ -22,7 +26,13 @@ def wrap(tg):
                     SEEN.add(mid)
                     def go():
                         for to in targets():
-                            try: print('forwarded TP', mid, 'to', to, bool(tg('forwardMessage', {'chat_id': to, 'from_chat_id': FROM, 'message_id': mid}).get('ok')), flush=True)
+                            try:
+                                f = tg('forwardMessage', {'chat_id': to, 'from_chat_id': FROM, 'message_id': mid})
+                                ok = bool(f.get('ok'))
+                                if ok:   # forwarded messages can't carry a new caption, so the CTA goes straight under it as a reply
+                                    tg('sendMessage', {'chat_id': to, 'text': CTA, 'parse_mode': 'HTML',
+                                                       'reply_to_message_id': f['result']['message_id']})
+                                print('forwarded TP', mid, 'to', to, ok, flush=True)
                             except Exception as ex: print('forward failed', mid, to, type(ex).__name__, flush=True)   # never print the request: it holds the bot token
                     threading.Thread(target=go).start()
         except Exception as ex: print('forward skipped', type(ex).__name__, flush=True)
