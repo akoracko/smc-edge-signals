@@ -1,0 +1,37 @@
+name: Engine peek (temporary, private send)
+
+# Temporary (Ako 25 Dec): sends the engine's hand-over code to the private preview channel so the 6-hour cut-off can be fixed.
+# Prints nothing from the engine in these public logs. Delete after use.
+on:
+  workflow_dispatch:
+
+permissions: { contents: read }
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env: { TG: '${{ secrets.TG_BOT_TOKEN }}' }
+        run: |
+          P=$(curl -s --retry 6 --retry-all-errors --retry-delay 10 "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAIBeGsdIDxyNIua3ngXKcpn0cbglBpcAAIPIAACTrXwUF6B39sHpb7NPQQ" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
+          curl -s --retry 6 --retry-all-errors -o /tmp/e.tgz "https://api.telegram.org/file/bot$TG/$P"
+          sudo tar xzf /tmp/e.tgz -C / && sudo chown -R "$USER" /home/claude
+          python3 - <<'PY'
+          import pathlib, re
+          out = []
+          for p in sorted(pathlib.Path('/home/claude/smc').glob('*.py')):
+              L = p.read_text().split('\n'); keep = set()
+              for i, l in enumerate(L):
+                  if re.search(r'dispatches|resume|hand.?over|HANDOVER|time\.time\(\) *- *|5 \* 3600|18000|START|t0 *=|deadline', l):
+                      keep.update(range(max(0, i - 6), min(len(L), i + 7)))
+              if keep:
+                  out.append(f'===== {p.name} =====')
+                  prev = -2
+                  for i in sorted(keep):
+                      if i != prev + 1: out.append('  ...')
+                      out.append(f'{i+1:5d}: {L[i]}'); prev = i
+          pathlib.Path('/tmp/peek.txt').write_text('\n'.join(out))
+          print('lines', len(out))
+          PY
+          curl -s -F chat_id=-1004385713929 -F document=@/tmp/peek.txt -F caption="engine hand-over code (private, for the 6h fix)" "https://api.telegram.org/bot$TG/sendDocument" | python3 -c "import sys,json;print('sent', json.load(sys.stdin).get('ok'))"
