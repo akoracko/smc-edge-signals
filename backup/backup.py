@@ -5,7 +5,7 @@ Note: posts the bot sends itself (e.g. forwarded TPs) don't come back to it, so 
 25 Dec: the free community has "Restrict saving content" on, so Telegram refuses forwards from it. Those posts are
 re-sent into the backup instead (same text, links, photo/video/voice), with a small label saying where they came from."""
 import os, json, urllib.request, urllib.parse, time, uuid
-SOURCES = {'-1003865593821': 'FUNDED RAPID PASS!', '-1004381561004': 'JacobSMC Trading Community'}
+SOURCES = {'-1003865593821': 'FUNDED RAPID PASS!', '-1004381561004': 'JacobSMC Trading Community', '-1003771729652': 'PROP LIGHTSPEED'}   # Lightspeed added 25 Dec (Ako 17:20)
 BACKUP = '-1005665417688'   # RP CHANNEL BACKUP (private)
 T = os.environ['TG']
 
