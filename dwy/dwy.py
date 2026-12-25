@@ -1,5 +1,5 @@
 """DWY Management room add-on (Ako's DWY spec, 18 Dec 2026). Loaded ONLY by signals.yml (env DWY=1), never by Free Signals.
-Adds to every signal: an entry zone + limit level, the reason for the trade, the plan, and a news warning.
+Adds to every signal: an entry zone (good-fill zone, no limit order), the reason for the trade, the plan, and a news warning.
 Adds live calls on each TP, a news alert while a trade is open, and a stop-trading-today alert after 2 losses in a session.
 Strategy rules, entries, stops and TPs are NOT changed.
 NO recommended-risk line on signals: it lives in the pinned message only (Ako 14 + 15 Dec)."""
@@ -66,10 +66,10 @@ def entry_text(cfg, side, e, sl, tps, dec, now=None):
     lo, hi = (e, worst) if side == 'buy' else (worst, e)
     lines = [f"🚨 {n} {side.upper()} NOW @ {_f(e, dec)}", '',
              f"✅ ENTRY ZONE: {_f(lo, dec)} – {_f(hi, dec)}",
-             f"Price already past {_f(worst, dec)}? Set a {side.upper()} LIMIT at {_f(e, dec)}.", '',
+             "Only take it inside the zone. If price is already past it, skip this one.", '',
              f"SL: {_f(sl, dec)}", ''] + [f"TP{k+1}: {_f(v, dec)}" for k, v in enumerate(tps)] + ['',
              f"📌 WHY: {reason(cfg, side)}",
-             "🎯 PLAN: set your SL + TP5 and let it run. We'll call every move here."]
+             "🎯 PLAN: enter inside the zone, set your SL + TP5 and let it run. We'll call every move here."]
     nn = news_near(n, now or time.time(), 15, 90)
     if nn:
         t, c, title = nn[0]
@@ -77,11 +77,9 @@ def entry_text(cfg, side, e, sl, tps, dec, now=None):
     return '\n'.join(lines)
 
 
-def tp_call(n):
-    if n >= 5: return "🏁 ALL 5 TARGETS HIT. Trade closed. Well done if you held it."
-    if n == 1: return "👉🏻 HOLD. Leave your SL + TP5 in place. Next target: TP2."
-    if n == 4: return "👉🏻 HOLD for TP5. One more to go."
-    return f"👉🏻 HOLD for TP{n+1}–TP5. No action needed."
+def tp_call(n):   # Ako 25 Dec: no "HOLD" lines, just the next target (set and forget)
+    if n >= 5: return "🏁 ALL 5 TARGETS HIT. Trade closed."
+    return f"👉🏻 Next target: TP{n+1}"
 
 
 # ---------- stop trading today (shared by the engines running side by side in one session) ----------
