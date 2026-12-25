@@ -41,7 +41,7 @@ jobs:
           if sig:   # v16: pass the real session so each session has its own queue in signals.yml
               s_now = 'london' if (wd < 5 and 6*60+15 <= um < 9*60) else ('newyork' if (ny.weekday() < 5 and 8*60 <= nm < 10*60+30) else 'asia')
               fire('smc-edge-signals', 'signals.yml', {'session': s_now, 'mode': 'live', 'auto': 'true'}, os.environ['GH_TOKEN'])
-              if s_now == 'newyork': fire('smc-edge-signals', 'free_signals.yml', {'session': 'newyork', 'mode': 'live', 'auto': 'true'}, os.environ['GH_TOKEN'])   # JacobSMC Free Signals (NAS100 + Gold)
+              if s_now in ('newyork', 'london'): fire('smc-edge-signals', 'free_signals.yml', {'session': s_now, 'mode': 'live', 'auto': 'true'}, os.environ['GH_TOKEN'])   # Free Signals: NY (NAS100 + Gold) + London (GBPJPY, Ako 25 Dec)   # JacobSMC Free Signals (NAS100 + Gold)
           con = (wd < 5 and 6*60+15 <= um < 9*60) or (wd == 5 and 10*60 <= um < 13*60) or (wd == 6 and 17*60+45 <= um < 20*60)
           if con: fire('smc-edge-signals', 'content.yml', {'job': 'gameplan', 'mode': 'live', 'auto': 'true'}, os.environ['GH_TOKEN'])
           fc = wd < 5 and 16*60+40 <= um < 23*60
