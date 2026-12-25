@@ -150,6 +150,11 @@ jobs:
         if: steps.pick.outputs.session != ''
         run: python3 dwy/patch.py
 
+      - name: Caption fixes (Ako 25 Dec - risk-free line)
+        if: steps.pick.outputs.session != ''
+        continue-on-error: true   # captions can never block a signal
+        run: python3 caps/patch.py
+
       - name: Check (data + charts for every market, posts nothing)
         if: steps.pick.outputs.session != '' && steps.pick.outputs.mode == 'check'
         run: |
