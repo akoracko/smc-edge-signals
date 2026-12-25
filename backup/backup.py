@@ -1,8 +1,10 @@
 """Channel backup (Ako 25 Dec 2026): every new post in our channels is forwarded into the private RP CHANNEL BACKUP channel.
 Runs every 10 minutes from .github/workflows/channel_backup.yml with the signals bot (admin in every channel below).
 Telegram keeps new posts for the bot for 24 hours, so a late or skipped run loses nothing.
-Note: posts the bot sends itself (e.g. forwarded TPs) don't come back to it, so they aren't in the backup."""
-import os, json, urllib.request, urllib.parse, time
+Note: posts the bot sends itself (e.g. forwarded TPs) don't come back to it, so they aren't in the backup.
+25 Dec: the free community has "Restrict saving content" on, so Telegram refuses forwards from it. Those posts are
+re-sent into the backup instead (same text, links, photo/video/voice), with a small label saying where they came from."""
+import os, json, urllib.request, urllib.parse, time, uuid
 SOURCES = {'-1003865593821': 'FUNDED RAPID PASS!', '-1004381561004': 'JacobSMC Trading Community'}
 BACKUP = '-1005665417688'   # RP CHANNEL BACKUP (private)
 T = os.environ['TG']
@@ -24,6 +26,42 @@ def api(method, **p):
     return {'ok': False, 'description': err}
 
 
+def upload(method, field, data, name, **p):
+    bnd = uuid.uuid4().hex; body = b''
+    for k, v in p.items():
+        v = json.dumps(v) if isinstance(v, (list, dict)) else str(v)
+        body += f'--{bnd}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+    body += f'--{bnd}\r\nContent-Disposition: form-data; name="{field}"; filename="{name}"\r\n\r\n'.encode() + data + f'\r\n--{bnd}--\r\n'.encode()
+    req = urllib.request.Request('https://api.telegram.org/bot' + T + '/' + method, body, {'Content-Type': 'multipart/form-data; boundary=' + bnd})
+    try: return json.loads(urllib.request.urlopen(req, timeout=120).read())
+    except Exception as ex: return {'ok': False, 'description': type(ex).__name__}   # never print the request
+
+
+MEDIA = [('photo', 'sendPhoto'), ('video', 'sendVideo'), ('voice', 'sendVoice'), ('audio', 'sendAudio'), ('animation', 'sendAnimation'), ('document', 'sendDocument')]
+
+
+def resend(m, src):
+    """Re-send a post that can't be forwarded (protected channel)."""
+    label = api('sendMessage', chat_id=BACKUP, text=f'↓ {src} · post {m["message_id"]}', disable_notification='true')
+    reply = {'message_id': label['result']['message_id']} if label.get('ok') else None
+    extra = {'disable_notification': 'true'}
+    if reply: extra['reply_parameters'] = reply
+    if 'text' in m:
+        return api('sendMessage', chat_id=BACKUP, text=m['text'], entities=m.get('entities', []), link_preview_options={'is_disabled': True}, **extra)
+    for kind, method in MEDIA:
+        if kind not in m: continue
+        obj = m[kind][-1] if kind == 'photo' else m[kind]
+        cap = {'caption': m.get('caption', ''), 'caption_entities': m.get('caption_entities', [])}
+        r = api(method, chat_id=BACKUP, **{kind: obj['file_id']}, **cap, **extra)
+        if r.get('ok'): return r
+        f = api('getFile', file_id=obj['file_id'])   # last try: download and upload again (files up to 20MB)
+        if not f.get('ok'): return f
+        try: data = urllib.request.urlopen('https://api.telegram.org/file/bot' + T + '/' + f['result']['file_path'], timeout=120).read()
+        except Exception as ex: return {'ok': False, 'description': type(ex).__name__}
+        return upload(method, kind, data, f['result']['file_path'].split('/')[-1], chat_id=BACKUP, **cap, **extra)
+    return api('sendMessage', chat_id=BACKUP, text='(post type not copied: ' + ', '.join(k for k in m if k not in ('chat', 'date', 'message_id', 'sender_chat')) + ')', **extra)
+
+
 ups = api('getUpdates', timeout=0, limit=100, allowed_updates=['channel_post'])
 if not ups.get('ok'): raise SystemExit('getUpdates failed: ' + str(ups.get('description')))
 last, n = None, 0
@@ -32,6 +70,7 @@ for u in ups['result']:
     m = u.get('channel_post')
     if not m or str(m['chat']['id']) not in SOURCES: continue
     r = api('forwardMessage', chat_id=BACKUP, from_chat_id=m['chat']['id'], message_id=m['message_id'], disable_notification='true')
+    if not r.get('ok'): r = resend(m, SOURCES[str(m['chat']['id'])])   # protected channel: copy it over instead
     n += bool(r.get('ok'))
     print('backed up', SOURCES[str(m['chat']['id'])], m['message_id'], r.get('ok'), '' if r.get('ok') else r.get('description'), flush=True)
     time.sleep(1)
