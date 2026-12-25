@@ -50,7 +50,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SIGNALS_CHAT_ID: '-1005667126911'   # JacobSMC Free Signals: NAS100 + Gold, New York session only (Ako 19 Dec). Fork of signals.yml.
-      FORWARD_TPS_TO: '-1004385713929'   # every TAKE PROFIT is forwarded here. Now: RP POSTS PREVIEW. Switch on for real (Ako's OK): '-1003865593821' = FUNDED RAPID PASS!
+      FORWARD_TPS_TO: '-1003865593821,-1004381561004'   # every TAKE PROFIT is forwarded (+ Fast Pass CTA reply) to FUNDED RAPID PASS! and JacobSMC Trading Community. Live 25 Dec (Ako's go).
     timeout-minutes: 360
     steps:
       - name: Pick the session (local-clock guard)
