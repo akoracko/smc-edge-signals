@@ -101,6 +101,8 @@ jobs:
           curl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 -o /tmp/e.tgz "https://api.telegram.org/file/bot$TG/$P"
           sudo tar xzf /tmp/e.tgz -C / && sudo chown -R "$USER" /home/claude
           sed -i 's/GER40, GBPJPY, GBPUSD/GER40, GBPUSD/' /home/claude/smc/content/gameplan.py || true   # Ako 19 Dec: GBPJPY out of DWY
+          sed -i 's/GBPJPY, //g; s/, GBPJPY//g' /home/claude/smc/content/gameplan.py || true   # Ako 25 Dec: game plan still listed GBPJPY in DWY
+          echo "GBPJPY left in game plan: $(grep -c GBPJPY /home/claude/smc/content/gameplan.py || true)"
           sed -i "/('e6_gj_run', 'GBPJPY'/d" /home/claude/smc/content/weekstats.py || true
           pip install -q websocket-client playwright
           if [ "${{ steps.pick.outputs.job }}" = "weekly" ]; then python3 -m playwright install --with-deps chromium > /dev/null; fi
