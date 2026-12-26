@@ -99,7 +99,13 @@ jobs:
           mkdir -p ~/.smc && umask 077 && printf '%s' "$TG" > ~/.smc/token
           P=$(curl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAOCaxgWnx5UhyabsR-LyCeirKtHbAQAAsEhAAKfF8FQZCmqTZ92EKM9BA" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
           curl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 -o /tmp/e.tgz "https://api.telegram.org/file/bot$TG/$P"
+          if [ "${{ steps.pick.outputs.job }}" = "weekly" ]; then   # Ako 26 Dec: weekly replays the LIVE v18 engines (e6_*), unpacked first, content pack on top
+            P2=$(curl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAIBeGsdIDxyNIua3ngXKcpn0cbglBpcAAIPIAACTrXwUF6B39sHpb7NPQQ" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
+            curl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 -o /tmp/v18.tgz "https://api.telegram.org/file/bot$TG/$P2"
+            sudo tar xzf /tmp/v18.tgz -C / && sudo chown -R "$USER" /home/claude && mkdir -p /tmp/v18keep && cp /home/claude/smc/e6_*.py /home/claude/smc/edge_core.py /tmp/v18keep/ 2>/dev/null || true
+          fi
           sudo tar xzf /tmp/e.tgz -C / && sudo chown -R "$USER" /home/claude
+          cp -n /tmp/v18keep/*.py /home/claude/smc/ 2>/dev/null || true
           sed -i 's/GER40, GBPJPY, GBPUSD/GER40, GBPUSD/' /home/claude/smc/content/gameplan.py || true   # Ako 19 Dec: GBPJPY out of DWY
           sed -i 's/GBPJPY, //g; s/, GBPJPY//g' /home/claude/smc/content/gameplan.py || true   # Ako 25 Dec: game plan still listed GBPJPY in DWY
           echo "GBPJPY left in game plan: $(grep -c GBPJPY /home/claude/smc/content/gameplan.py || true)"
