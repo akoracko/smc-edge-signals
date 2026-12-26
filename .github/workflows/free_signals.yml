@@ -205,36 +205,7 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}', RESUME: '${{ inputs.resume }}' }
         run: python3 /home/claude/smc/mgr.py resume "$RESUME"
 
-      - name: No-trade message (once per SESSION, only if nothing traded in it)
-        if: steps.pick.outputs.session != '' && steps.pick.outputs.session != 'resume' && steps.pick.outputs.mode == 'live' && always()
-        env: { SESSION: '${{ steps.pick.outputs.session }}' }
-        run: |
-          python3 - <<'PY'
-          import json, os, datetime as dt, urllib.request, urllib.parse
-          from zoneinfo import ZoneInfo
-          S = os.environ['SESSION']; home = os.path.expanduser('~/.smc')
-          if S == 'asia': files = ['e6jpn_last.json']; label = 'Asia'
-          elif S == 'newyork': files = ['e6nas_last.json', 'e6gold_last.json']; label = 'New York'
-          elif S == 'london': files = sorted(f for f in os.listdir(home) if f.startswith('e6gj') and f.endswith('_last.json')) or ['e6gj_last.json']; label = 'London'
-          else: raise SystemExit
-          res = []
-          for f in files:
-              p = os.path.join(home, f)
-              if not os.path.exists(p): print('missing', f, '→ technical problem, no message'); raise SystemExit
-              res.append(json.load(open(p)))
-          print(res)
-          if all(r.get('result') == 'no setup' and not r.get('signal') for r in res):
-              T = open(os.path.join(home, 'token')).read().strip()
-              txt = f"No trades for this session ({label}) 🧘‍♂️\n\nWe stay patient. We only execute when there's an A+ setup.\n\nEvery day you protect your capital is a WIN ✅ No forced trades, no stress. We go again next session 💪"
-              try:   # Ako 26 Dec: rotating, win-framed no-trade lines (notrade/pick.py); old line above stays as the fallback
-                  g = {}; exec(urllib.request.urlopen('https://raw.githubusercontent.com/akoracko/smc-edge-signals/main/notrade/pick.py', timeout=30).read().decode(), g); txt = g['pick'](label, 'fs')
-              except Exception as ex:
-                  print('rotation failed, using fallback line:', ex)
-              d = urllib.parse.urlencode({'chat_id': '-1005667126911', 'text': txt}).encode()
-              print(urllib.request.urlopen(f'https://api.telegram.org/bot{T}/sendMessage', d).read()[:200])
-          else:
-              print('a trade was posted (or a session is still unresolved) → no message')
-          PY
+      # No-trade message removed from Free Signals (Ako 26 Dec): DWY MANAGEMENT only.
 
       - name: Keep the session results
         if: always() && steps.pick.outputs.session != ''
