@@ -35,6 +35,7 @@ def sessions(day):
 if __name__ == '__main__':
     mode = sys.argv[1]
     day = dt.date.fromisoformat(sys.argv[2]) if len(sys.argv) > 2 else dt.datetime.now(UK).date()
+    if mode == 'test' and day.weekday() >= 5: day = day + dt.timedelta(days=7 - day.weekday())   # weekend test shows next Monday
     n = ff_news(day)
     nn = None if n is None else [(t.strftime('%H:%M'), c, title) for t, c, title in n]
     shoot(gameplan_html('DWY MANAGEMENT', day.strftime('%A %-d %b'), sessions(day), nn if nn is not None else [('--:--', '', "Calendar didn't load, check ForexFactory")]), '/tmp/gameplan.jpg')

@@ -52,7 +52,7 @@ def news_logic(news):
     return "\n".join(out[:3])
 def caption(day, news, seed=None):
     r = random.Random(seed if seed is not None else day.toordinal())
-    wd = day.weekday()
+    wd = min(day.weekday(), 4)   # weekend test runs read as Friday
     parts = [r.choice(OPEN[wd]), "The plan's on the card 👆"]
     parts.append(r.choice(DAY[wd]))
     if holiday(day):
