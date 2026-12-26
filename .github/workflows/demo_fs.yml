@@ -1,0 +1,34 @@
+name: demo (temporary, deleted after use)
+'on':
+  workflow_dispatch: null
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SIGNALS_CHAT_ID: '7798538959'
+      FORWARD_TPS_TO: '7798538959'
+    steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Install engine v18 (downloaded from Telegram, token is a secret)
+      env:
+        TG: ${{ secrets.TG_BOT_TOKEN }}
+      run: "mkdir -p ~/.smc && umask 077 && printf '%s' \"$TG\" > ~/.smc/token\nP=$(curl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 \"https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAxkDAAIBeGsdIDxyNIua3ngXKcpn0cbglBpcAAIPIAACTrXwUF6B39sHpb7NPQQ\" | python3 -c \"import sys,json;print(json.load(sys.stdin)['result']['file_path'])\")\ncurl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 -o /tmp/e.tgz \"https://api.telegram.org/file/bot$TG/$P\"\nsudo tar xzf /tmp/e.tgz -C / && sudo chown -R \"$USER\" /home/claude\npython3 - <<'PY' # Ako 14 Dec: NO recommended-risk line on any signal (all engine files, logged)\nimport re, pathlib\nleft = []\nfor p in pathlib.Path('/home/claude/smc').glob('*.py'):\n    s = p.read_text()\n    s2 = re.sub(r\"lot = '[^']*Recommended risk[^']*'\", \"lot = ''\", s)\n    s2 = re.sub(r\"(\\\\n)*Recommended risk:[^'\\\"\\n]*\", \"\", s2)\n    if s2 != s: p.write_text(s2); print('risk line removed from', p.name)\n    if 'Recommended risk' in s2: left.append(p.name)\nprint('risk text left in:', left or 'none')\nPY\npython3 - <<'PY' # Ako/MASTER 16 Dec: TP hype lines must not clash with the TP number (no \"first\"/\"start\" on TP2+). Logs counts only.\nimport pathlib\nFIX = {'first one in the bag already': 'in the bag already', \"that's how we start the day\": \"that's how we do it\"}\nn = 0\nfor p in pathlib.Path('/home/claude/smc').glob('*.py'):\n    s = p.read_text(); s2 = s\n    for a, b in FIX.items(): s2 = s2.replace(a, b)\n    if s2 != s: p.write_text(s2); n += 1\nleft = [p.name for p in pathlib.Path('/home/claude/smc').glob('*.py') if any(a in p.read_text() for a in FIX)]\nprint('hype lines fixed in', n, 'file(s); old lines left in:', left or 'none')\nPY\nls /home/claude/smc/edge_core.py /home/claude/smc/e6_jpn_run.py /home/claude/smc/e6_ger_run.py /home/claude/smc/e6_gj_run.py /home/claude/smc/e6_gu_run.py /home/claude/smc/e6_nas_run.py /home/claude/smc/e6_gold_run.py /home/claude/smc/mgr.py\npip install -q websocket-client playwright\npython3 -m playwright install --with-deps chromium > /dev/null\n"
+    - name: Chart colours (Ako 22 Dec - same candles and position tool as the videos)
+      continue-on-error: true
+      run: curl -fsSL --retry 5 https://raw.githubusercontent.com/akoracko/smc-edge-signals/main/colours/patch.py -o /tmp/colours.py && python3 /tmp/colours.py
+    - name: Caption fixes (Ako 25 Dec - risk-free line)
+      continue-on-error: true
+      run: curl -fsSL --retry 5 https://raw.githubusercontent.com/akoracko/smc-edge-signals/main/caps/patch.py -o /tmp/caps.py && python3 /tmp/caps.py
+    - name: Forward every take profit (Ako 24 Dec)
+      continue-on-error: true
+      run: mkdir -p /tmp/fwd && for f in fwd.py patch.py; do curl -fsSL --retry 5 https://raw.githubusercontent.com/akoracko/smc-edge-signals/main/forward/$f -o /tmp/fwd/$f; done && python3 /tmp/fwd/patch.py
+    - name: Replay two real Free Signals trades into Ako's private chat only
+      run: "AKO=7798538959\n# hard safety: every channel id in the engine + forward code is rewritten to Ako's private chat before anything runs\nfor f in /home/claude/smc/*.py /tmp/fwd/*.py; do [ -f \"$f\" ] && sed -i -e 's/-1005667126911/7798538959/g' -e 's/-1005637231272/7798538959/g' -e 's/-1003865593821/7798538959/g' -e 's/-1004381561004/7798538959/g' -e 's/-1003771729652/7798538959/g' \"$f\"; done\nLEFT=$(grep -l -e '-100[0-9]\\{10\\}' /home/claude/smc/*.py /tmp/fwd/*.py 2>/dev/null | wc -l); echo \"files still holding a channel id: $LEFT\"; [ \"$LEFT\" = 0 ] || { grep -o -h -e '-100[0-9]\\{10\\}' /home/claude/smc/*.py /tmp/fwd/*.py | sort -u; echo STOP; exit 1; }\ncd /home/claude/smc && python3 - <<'PY'\nimport sys, os, json, urllib.request, urllib.parse, datetime as dt\nsys.path.insert(0, '/home/claude/smc')\nT = open(os.path.expanduser('~/.smc/token')).read().strip()\ndef say(t): urllib.request.urlopen(f'https://api.telegram.org/bot{T}/sendMessage', urllib.parse.urlencode({'chat_id': '7798538959', 'text': t}).encode())\nimport importlib\nfor mod, day, label in (('e6_gold_run', '2026-12-23', 'FREE SIGNALS DEMO 1 · real Gold New York trade, Wed 23 Dec (TP hits)'),\n                        ('e6_gold_run', '2026-12-22', 'FREE SIGNALS DEMO 2 · real Gold New York trade, Tue 22 Dec (break-even)')):\n    say('⬇️ ' + label + '\\nExactly what Free Signals members would get. Take profits are also forwarded (with the Fast Pass line) to FUNDED RAPID PASS! and the free community, shown here too.')\n    m = importlib.import_module(mod)\n    try:\n        r = m.session(dt.date.fromisoformat(day), live=False); print(mod, day, {k: r.get(k) for k in ('result', 'tps_hit')})\n    except Exception as ex:\n        print('replay error', ex); say(f'(demo replay error: {str(ex)[:150]})')\nsay('⬆️ END OF FREE SIGNALS DEMO')\nPY"
+      env:
+        SIGNALS_CHAT_ID: '7798538959'
+        FORWARD_TPS_TO: '7798538959'
