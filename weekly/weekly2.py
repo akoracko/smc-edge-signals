@@ -11,6 +11,9 @@ sys.path.insert(0, '/home/claude/smc'); sys.path.insert(0, '/home/claude/smc/con
 import weekstats, tg, newcards
 UK = ZoneInfo('Europe/London')
 FS_CHAT = '-1005667126911'
+DWY_ENGINES = [('e6_jpn_run', 'JPN225', 'Asia', (0, 1, 2, 3, 4)), ('e6_ger_run', 'GER40', 'London', (0, 1, 2, 3, 4)),
+               ('e6_gu_run', 'GBPUSD', 'London', (0, 1, 2, 3, 4)), ('e6_nas_run', 'NAS100', 'New York', (0, 1, 2, 3, 4)),
+               ('e6_gold_run', 'XAUUSD', 'New York', (0, 1, 2, 3, 4))]   # the live DWY line-up (signals.yml, v18)
 FS_ENGINES = [('e6_nas_run', 'NAS100', 'New York', (0, 1, 2, 3, 4)), ('e6_gold_run', 'GOLD', 'New York', (0, 1, 2, 3, 4)),
               ('e6_gj_run', 'GBPJPY', 'London', (0, 1, 2, 3, 4))]
 ROOMS = {
@@ -63,7 +66,9 @@ def room(key, w, mon, mode, report):
     report += [f"{x['date'][5:]} {x['asset']:<6} {x['session']:<8} {x['result']}  {(x.get('R') or 0):+.1f}R" for x in tr]
 def run(mode, mon):
     report = [f"WEEKLY POSTS REPORT ({mon.day} {mon.strftime('%b')}) · mode {mode}"]
-    try: room('dwy', weekstats.week(mon), mon, mode, report)
+    try:
+        weekstats.ENGINES = DWY_ENGINES
+        room('dwy', weekstats.week(mon), mon, mode, report)
     except Exception as ex: report.append(f'⚠️ DWY weekly failed: {str(ex)[:200]}')
     try:
         weekstats.ENGINES = FS_ENGINES
