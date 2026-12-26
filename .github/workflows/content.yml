@@ -1,7 +1,7 @@
 name: SMC Edge content
 
 # Extra SMC Edge posts on GitHub (no PC, no Claude usage). Uses the same engine pack + bot token as the signals.
-#   GAME PLAN + NEWS  06:50 UK Mon–Fri   (content/gameplan.py)
+#   GAME PLAN + NEWS  06:50 UK Mon–Fri   new-brand card + reasoned caption (weekly/gp_live.py, Ako OK 26 Dec)
 #   WEEKLY            10:30 UK Saturday  DWY recap + trade of the week, 10:45 Free Signals the same, report to Ako (weekly/weekly2.py, new brand 26 Dec)
 #   FEEDBACK ASK      18:05 UK Sunday    every week (content/feedback.py)
 # 9 Dec fix: GitHub's own timer ran hours late / not at all, so the game plan never posted. Now the job is picked from the UK
@@ -111,9 +111,9 @@ jobs:
           echo "GBPJPY left in game plan: $(grep -c GBPJPY /home/claude/smc/content/gameplan.py || true)"
           sed -i "/('e6_gj_run', 'GBPJPY'/d" /home/claude/smc/content/weekstats.py || true
           pip install -q websocket-client playwright
-          if [ "${{ steps.pick.outputs.job }}" = "weekly" ]; then python3 -m playwright install --with-deps chromium > /dev/null; fi
+          if [ "${{ steps.pick.outputs.job }}" = "weekly" ] || [ "${{ steps.pick.outputs.job }}" = "gameplan" ]; then python3 -m playwright install --with-deps chromium > /dev/null; fi
           # Ako 26 Dec: new-brand weekly recap + trade of the week for DWY (10:30) and JacobSMC Free Signals (10:45), winners only
-          mkdir -p /home/claude/wk2 && for f in newcards.py weekly2.py; do curl -fsSL --retry 5 https://raw.githubusercontent.com/akoracko/smc-edge-signals/main/weekly/$f -o /home/claude/wk2/$f; done
+          mkdir -p /home/claude/wk2 && for f in newcards.py weekly2.py gp_live.py gp_caption.py; do curl -fsSL --retry 5 https://raw.githubusercontent.com/akoracko/smc-edge-signals/main/weekly/$f -o /home/claude/wk2/$f; done
 
       - name: Run
         if: steps.pick.outputs.job != ''
@@ -121,4 +121,4 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           cd /home/claude/smc
-          if [ "${{ steps.pick.outputs.job }}" = "weekly" ]; then python3 /home/claude/wk2/weekly2.py ${{ steps.pick.outputs.mode }}; else python3 content/${{ steps.pick.outputs.job }}.py ${{ steps.pick.outputs.mode }}; fi
+          if [ "${{ steps.pick.outputs.job }}" = "weekly" ]; then python3 /home/claude/wk2/weekly2.py ${{ steps.pick.outputs.mode }}; elif [ "${{ steps.pick.outputs.job }}" = "gameplan" ]; then python3 /home/claude/wk2/gp_live.py ${{ steps.pick.outputs.mode }}; else python3 content/${{ steps.pick.outputs.job }}.py ${{ steps.pick.outputs.mode }}; fi
