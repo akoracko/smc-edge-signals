@@ -24,7 +24,7 @@ ROOMS = {
                       "Our trade of the week 🏆\n\n{day}'s {asset} {side} went all the way to TP{tp}. That's +${money:,} on a 400K account at 1% risk.\n\nWho caught this one? 👀"]),
     'fs': dict(name='JACOBSMC FREE SIGNALS', chat=FS_CHAT, at=(10, 45),
                recap="Weekly recap 📊\n\n{tps} take profit{s} hit this week on NAS100, Gold and GBPJPY, all completely free.\n\nSame plan next week. See you Monday 🔥",
-               totw=["Trade of the week 🏆\n\n{day}'s {asset} {side} from the {session} session ran all the way to TP{tp}. On a 400K account at 1% risk, that's +${money:,}.\n\nCalled live in here, completely free 🔥"]),
+               totw=["Trade of the week 🏆\n\n{day}'s {asset} {side} from the {session} session {ran} TP{tp}. On a 400K account at 1% risk, that's +${money:,}.\n\nCalled live in here, completely free 🔥"]),
 }
 DP = {'NAS100': 1, 'GER40': 1, 'JPN225': 0, 'XAUUSD': 2, 'GOLD': 2, 'GBPJPY': 3, 'GBPUSD': 5}
 def monday_of(d): return d - dt.timedelta(days=d.weekday())
@@ -44,7 +44,7 @@ def room(key, w, mon, mode, report):
     n = len(tr); tps = sum(x['tps'] for x in win)
     if not win:
         report.append(f"Signals {n}, none hit a take profit → nothing posted."); return
-    rows = [(dt.date.fromisoformat(x['date']).strftime('%a'), x['asset'], f"{x['session']} · {x['side']}", x['tps']) for x in win]
+    rows = [(dt.date.fromisoformat(x['date']).strftime('%a'), x['asset'], f"{x['session']} · {str(x['side']).capitalize()}", x['tps']) for x in win]
     if mode == 'live': wait_until(R['at'])
     if mode == 'test': tg.text(f"TEST · {R['name']} weekly posts below (live would go to the room at {R['at'][0]}:{R['at'][1]:02d})", chat)
     newcards.recap(R['name'], rng(mon), n, rows, f'/tmp/recap_{key}.jpg')
@@ -54,8 +54,8 @@ def room(key, w, mon, mode, report):
         d = dt.date.fromisoformat(best['date']); dp = DP.get(best['asset'], 2)
         try: entry = f"{float(best['entry']):,.{dp}f}"
         except Exception: entry = str(best['entry'])
-        newcards.totw(R['name'], best['asset'], best['side'], d.strftime('%a %-d %b'), best['session'], entry, best['tps'], best['img'], f'/tmp/totw_{key}.jpg')
-        tg.photo(f'/tmp/totw_{key}.jpg', random.choice(R['totw']).format(day=d.strftime('%A'), asset=best['asset'], side=best['side'], session=best['session'],
+        newcards.totw(R['name'], best['asset'], str(best['side']).capitalize(), d.strftime('%a %-d %b'), best['session'], entry, best['tps'], best['img'], f'/tmp/totw_{key}.jpg')
+        tg.photo(f'/tmp/totw_{key}.jpg', random.choice(R['totw']).format(day=d.strftime('%A'), asset=best['asset'], side=str(best['side']).lower(), ran='ran all the way to' if best['tps'] >= 5 else 'ran to', session=best['session'],
                                                                          tp=best['tps'], money=int(4000 * best['tps'])), chat)
         report.append(f"Posted: recap + trade of the week ({best['asset']} {best['date']} TP{best['tps']})")
     else:
