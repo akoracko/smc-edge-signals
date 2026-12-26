@@ -2,7 +2,7 @@ name: SMC Edge content
 
 # Extra SMC Edge posts on GitHub (no PC, no Claude usage). Uses the same engine pack + bot token as the signals.
 #   GAME PLAN + NEWS  06:50 UK Mon–Fri   (content/gameplan.py)
-#   WEEKLY            10:30 UK Saturday  recap infographic + trade of the week + report to Ako (content/weekly.py)
+#   WEEKLY            10:30 UK Saturday  DWY recap + trade of the week, 10:45 Free Signals the same, report to Ako (weekly/weekly2.py, new brand 26 Dec)
 #   FEEDBACK ASK      18:05 UK Sunday    every week (content/feedback.py)
 # 9 Dec fix: GitHub's own timer ran hours late / not at all, so the game plan never posted. Now the job is picked from the UK
 # clock when the run actually starts (game plan Mon-Fri 06:15-09:00, weekly Sat 10:00-13:00, feedback Sun 17:45-20:00); an early
@@ -106,6 +106,8 @@ jobs:
           sed -i "/('e6_gj_run', 'GBPJPY'/d" /home/claude/smc/content/weekstats.py || true
           pip install -q websocket-client playwright
           if [ "${{ steps.pick.outputs.job }}" = "weekly" ]; then python3 -m playwright install --with-deps chromium > /dev/null; fi
+          # Ako 26 Dec: new-brand weekly recap + trade of the week for DWY (10:30) and JacobSMC Free Signals (10:45), winners only
+          mkdir -p /home/claude/wk2 && for f in newcards.py weekly2.py; do curl -fsSL --retry 5 https://raw.githubusercontent.com/akoracko/smc-edge-signals/main/weekly/$f -o /home/claude/wk2/$f; done
 
       - name: Run
         if: steps.pick.outputs.job != ''
@@ -113,4 +115,4 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           cd /home/claude/smc
-          python3 content/${{ steps.pick.outputs.job }}.py ${{ steps.pick.outputs.mode }}
+          if [ "${{ steps.pick.outputs.job }}" = "weekly" ]; then python3 /home/claude/wk2/weekly2.py ${{ steps.pick.outputs.mode }}; else python3 content/${{ steps.pick.outputs.job }}.py ${{ steps.pick.outputs.mode }}; fi
