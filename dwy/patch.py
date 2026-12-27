@@ -20,7 +20,7 @@ EDITS = {
         ("        res['tps_hit'] = tr['tps_hit']\n        if tr['status'] != 'open':\n",
          "        res['tps_hit'] = tr['tps_hit']\n"
          f"        if {ON} and tr['status'].startswith('stopped'): __import__('dwy').record_loss(st['day'], tr['asset'], m.post)\n"
-         f"        if live and {ON} and tr['status'] == 'open': __import__('dwy').news_tick(tr, tr['asset'], m.post)\n"
+         # 10-minute news alert off (Ako 27 Dec): the 20-minute alert in room/room.py replaces it
          "        if tr['status'] != 'open':\n"),
     ],
 }
