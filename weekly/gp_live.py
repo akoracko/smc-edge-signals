@@ -1,5 +1,5 @@
 """DWY MANAGEMENT daily game plan, new brand (Ako OK 26 Dec 2026): image card + a caption with real reasoning that changes daily.
-Mon-Fri ~06:50 UK. News = ForexFactory high-impact USD/EUR/GBP/JPY (via content/gameplan.py's news()).
+Mon-Fri ~00:30 UK, silent, Asia first (Ako 27 Dec). News = ForexFactory high-impact USD/EUR/GBP/JPY (via content/gameplan.py's news()).
 Usage: gp_live.py live|test [YYYY-MM-DD]"""
 import sys, os, datetime as dt
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -29,17 +29,23 @@ def gameplan_html(room,day_txt,sessions,news):
     return f'<!DOCTYPE html><html><head><meta charset="utf-8"><style>{CSS}</style></head><body>{body}</body></html>'
 
 def sessions(day):
-    s = [('🇬🇧', 'LONDON', 'GER40 07:00 · GBPUSD 08:00 UK', ['GER40', 'GBPUSD']), ('🇺🇸', 'NEW YORK', 'Opens 14:30 UK', ['NAS100', 'GOLD'])]
-    if day.weekday() <= 3: s.append(('🌏', 'ASIA · TONIGHT', 'Tokyo open 00:00 UK', ['JPN225']))
-    return s
+    uk = lambda h, m, z: dt.datetime.combine(day, dt.time(h, m), ZoneInfo(z)).astimezone(UK).strftime('%H:%M')
+    return [('🌏', 'ASIA', f"Tokyo open {uk(9, 0, 'Asia/Tokyo')} UK", ['JPN225']), ('🇬🇧', 'LONDON', 'GER40 07:00 · GBPUSD 08:00 UK', ['GER40', 'GBPUSD']),
+            ('🇺🇸', 'NEW YORK', f"Opens {uk(9, 30, 'America/New_York')} UK", ['NAS100', 'GOLD'])]
+def all_closed(d):   # every session is off on these days, so no game plan
+    y = d.year; a = y % 19; b, c = divmod(y, 100); e, f = divmod(b, 4); g = (b - (b + 8)//25 + 1)//3; h = (19*a + b - e - g + 15) % 30
+    i, k = divmod(c, 4); l = (32 + 2*f + 2*i - h - k) % 7; m = (a + 11*h + 22*l)//451; mo, dd = divmod(h + l - 7*m + 114, 31)
+    good_friday = dt.date(y, mo, dd + 1) - dt.timedelta(days=2)
+    return d == good_friday or (d.month, d.day) in {(1, 1), (12, 24), (12, 25), (12, 26), (12, 31)}
 if __name__ == '__main__':
     mode = sys.argv[1]
     day = dt.date.fromisoformat(sys.argv[2]) if len(sys.argv) > 2 else dt.datetime.now(UK).date()
     if mode == 'test' and day.weekday() >= 5: day = day + dt.timedelta(days=7 - day.weekday())   # weekend test shows next Monday
+    if mode == 'live' and all_closed(day): print('markets closed today, no game plan'); raise SystemExit
     n = ff_news(day)
     nn = None if n is None else [(t.strftime('%H:%M'), c, title) for t, c, title in n]
     shoot(gameplan_html('DWY MANAGEMENT', day.strftime('%A %-d %b'), sessions(day), nn if nn is not None else [('--:--', '', "Calendar didn't load, check ForexFactory")]), '/tmp/gameplan.jpg')
     cap = gp_caption.caption(day, nn)
     if len(cap) > 1020: cap = cap[:cap.rfind('\n\n', 0, 1020)]
     print(cap)
-    tg.photo('/tmp/gameplan.jpg', cap, tg.CHAT if mode == 'live' else tg.AKO)
+    tg.call('sendPhoto', {'chat_id': str(tg.CHAT if mode == 'live' else tg.AKO), 'caption': cap, 'disable_notification': 'true'}, {'photo': '/tmp/gameplan.jpg'})

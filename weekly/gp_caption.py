@@ -2,16 +2,16 @@
 Line 1 opener (by weekday) · line 2 the one thing that matters today (news, else day/holiday logic) · line 3 one insight (no repeat for 24 days)."""
 import random
 OPEN = {
-    0: ["Morning team ☕ new week, plan's on the card 👆", "Gm team ☀️ Monday plan is up 👆", "Morning fam ☕ fresh week, here's the plan 👆",
-        "Morning everyone 🙌 week starts now, plan's up 👆", "Gm ☀️ Monday, let's set the tone. Plan's on the card 👆"],
-    1: ["Morning team ☕ Tuesday plan's up 👆", "Gm team ☀️ here's Tuesday 👆", "Morning fam ☕ plan for today 👆",
-        "Morning everyone 🙌 Tuesday, plan's on the card 👆", "Gm ☀️ day two, here's what we're watching 👆"],
-    2: ["Morning team ☕ midweek plan's up 👆", "Gm team ☀️ Wednesday plan 👆", "Morning fam ☕ halfway through, here's today 👆",
-        "Morning everyone 🙌 Wednesday, plan's on the card 👆", "Gm ☀️ midweek, same discipline. Plan's up 👆"],
-    3: ["Morning team ☕ Thursday plan's up 👆", "Gm team ☀️ here's Thursday 👆", "Morning fam ☕ plan for today 👆",
-        "Morning everyone 🙌 Thursday, plan's on the card 👆", "Gm ☀️ nearly there, here's today 👆"],
-    4: ["Morning team ☕ last day of the week, plan's up 👆", "Gm team ☀️ Friday plan 👆", "Morning fam ☕ let's close the week properly 👆",
-        "Morning everyone 🙌 Friday, plan's on the card 👆", "Gm ☀️ Friday, here's what we're watching 👆"],
+    0: ["Alright team, new week, plan's on the card 👆", "New day team, Monday plan is up 👆", "Alright fam, fresh week, here's the plan 👆",
+        "Hey everyone, week starts now, plan's up 👆", "New day, Monday's plan is on the card 👆"],
+    1: ["Alright team, Tuesday plan's up 👆", "New day team, here's Tuesday 👆", "Alright fam, plan for today 👆",
+        "Hey everyone, Tuesday, plan's on the card 👆", "New day, day two, here's what we're watching 👆"],
+    2: ["Alright team, midweek plan's up 👆", "New day team, Wednesday plan 👆", "Alright fam, halfway through, here's today 👆",
+        "Hey everyone, Wednesday, plan's on the card 👆", "New day, midweek, same discipline. Plan's up 👆"],
+    3: ["Alright team, Thursday plan's up 👆", "New day team, here's Thursday 👆", "Alright fam, plan for today 👆",
+        "Hey everyone, Thursday, plan's on the card 👆", "New day, nearly there, here's today 👆"],
+    4: ["Alright team, last day of the week, plan's up 👆", "New day team, Friday plan 👆", "Alright fam, let's close the week properly 👆",
+        "Hey everyone, Friday, plan's on the card 👆", "New day, Friday, here's what we're watching 👆"],
 }
 DAY = {
     0: ["Mondays can be slow while the market picks a direction. If the open is messy, we don't need to be in it.",
@@ -57,6 +57,7 @@ def key_line(day, news, r):
     if news:
         t, c, title = news[0]; h = int(t[:2]) * 60 + int(t[3:]) if t[:2].isdigit() else 0
         more = f" (+{len(news) - 1} more on the card)" if len(news) > 1 else ''
+        if h < 4 * 60 + 15: return f"{c} {title} at {t} lands in the Asia session. Don't be in a fresh entry as it drops{more}."
         if h < 7 * 60: return f"{c} {title} at {t} is before London, it should be priced in by the open{more}."
         if h < 12 * 60: return f"{c} {title} at {t} lands in London. Don't be in a fresh entry as it drops{more}."
         if h < 14 * 60 + 30: return f"{c} {title} at {t} is before New York. If the first hour is huge, the move may already be done{more}."
@@ -65,4 +66,4 @@ def key_line(day, news, r):
     return r.choice(DAY[min(day.weekday(), 4)])
 def caption(day, news, seed=None):
     r = random.Random(seed if seed is not None else day.toordinal())
-    return "\n\n".join([r.choice(OPEN[min(day.weekday(), 4)]), key_line(day, news, r), INSIGHT[day.toordinal() % len(INSIGHT)] + " 🎯"])
+    return "\n\n".join([r.choice(OPEN[min(day.weekday(), 4)]), key_line(day, news, r), INSIGHT[day.toordinal() % len(INSIGHT)]])
