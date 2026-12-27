@@ -1,0 +1,47 @@
+name: DWY room messages
+
+# DWY MANAGEMENT small messages (Ako 27 Dec 2026): 20-minute news alerts, big breaking news, Saturday post, Sunday outlook + breakdown.
+# Started by dispatcher.yml every 20 minutes when something is due (room/room.py decides). Each alert or post goes out once.
+run-name: ${{ inputs.job }} ${{ inputs.key }} ${{ inputs.mode }}
+on:
+  workflow_dispatch:
+    inputs:
+      job: { description: 'news / breaking / sat / sunday', required: true, default: 'sat' }
+      key: { description: 'which one (set by the dispatcher)', required: false, default: 'manual' }
+      mode: { description: 'test = Ako only · live = DWY room', required: true, default: 'test' }
+
+concurrency:
+  group: room-${{ inputs.job }}-${{ inputs.job != 'breaking' && inputs.key || 'x' }}
+  cancel-in-progress: false
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Already sent?
+        id: once
+        env: { GH_TOKEN: '${{ github.token }}', TITLE: '${{ inputs.job }} ${{ inputs.key }} ${{ inputs.mode }}', JOB: '${{ inputs.job }}', MODE: '${{ inputs.mode }}' }
+        run: |
+          if [ "$JOB" = breaking ] || [ "$MODE" != live ]; then echo go=1 >> "$GITHUB_OUTPUT"; exit 0; fi
+          N=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/room.yml/runs?per_page=100" --jq "[.workflow_runs[] | select(.display_title == env.TITLE and .id < $GITHUB_RUN_ID and .conclusion == \"success\")] | length")
+          echo "earlier runs that sent this: $N"; if [ "$N" = 0 ]; then echo go=1 >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.once.outputs.go == '1'
+      - uses: actions/cache/restore@v4
+        if: steps.once.outputs.go == '1' && inputs.job == 'breaking'
+        with: { path: ~/.smc/breaking.json, key: 'breaking-${{ github.run_id }}', restore-keys: 'breaking-' }
+      - name: Send
+        id: send
+        if: steps.once.outputs.go == '1'
+        env: { TG: '${{ secrets.TG_BOT_TOKEN }}', JOB: '${{ inputs.job }}', MODE: '${{ inputs.mode }}' }
+        run: |
+          mkdir -p ~/.smc && umask 077 && printf '%s' "$TG" > ~/.smc/token
+          python3 room/room.py "$JOB" "$MODE"
+      - uses: actions/cache/save@v4
+        if: steps.send.outputs.posted == '1'
+        with: { path: ~/.smc/breaking.json, key: 'breaking-${{ github.run_id }}' }
