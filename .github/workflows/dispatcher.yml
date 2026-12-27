@@ -42,11 +42,18 @@ jobs:
               s_now = 'london' if (wd < 5 and 6*60+15 <= um < 9*60) else ('newyork' if (ny.weekday() < 5 and 8*60 <= nm < 10*60+30) else 'asia')
               fire('smc-edge-signals', 'signals.yml', {'session': s_now, 'mode': 'live', 'auto': 'true'}, os.environ['GH_TOKEN'])
               if s_now in ('newyork', 'london'): fire('smc-edge-signals', 'free_signals.yml', {'session': s_now, 'mode': 'live', 'auto': 'true'}, os.environ['GH_TOKEN'])   # Free Signals: NY (NAS100 + Gold) + London (GBPJPY, Ako 25 Dec)   # JacobSMC Free Signals (NAS100 + Gold)
-          con = (wd == 5 and 10*60 <= um < 13*60) or (wd == 6 and 17*60+45 <= um < 20*60)   # Ako 27 Dec: no more daily game plan, one weekly plan on Sunday instead
+          con = (wd == 5 and 10*60 <= um < 13*60)   # weekly recap only. Sunday poll off, Saturday posts replace it (Ako 27 Dec)   # Ako 27 Dec: no more daily game plan, one weekly plan on Sunday instead
           if con: fire('smc-edge-signals', 'content.yml', {'job': 'gameplan', 'mode': 'live', 'auto': 'true'}, os.environ['GH_TOKEN'])
           fc = wd < 5 and (12*60+40 <= um < 14*60+30 or 20*60+40 <= um < 23*60)   # free community charts: 13:00 idea, 21:00 as called (Ako 25 Dec)
           if fc:
               if os.environ.get('FC_PAT'): fire('fc-daily-breakdown', 'daily.yml', {'dry': 'false', 'auto': 'true'}, os.environ['FC_PAT'])
               else: print('free community: DISPATCH_PAT secret missing, relying on its own schedule')
-          if not (sig or con or fc): print('nothing due at', uk.strftime('%a %H:%M UK'))
+          room = []   # DWY room small messages: 20-minute news alerts, big breaking news, Saturday post, Sunday outlook (room/room.py decides)
+          try:
+              import subprocess
+              open('/tmp/room.py', 'wb').write(urllib.request.urlopen('https://raw.githubusercontent.com/akoracko/smc-edge-signals/main/room/room.py', timeout=30).read())
+              room = [l.split(' ', 1) for l in subprocess.run(['python3', '/tmp/room.py', 'plan'], capture_output=True, text=True, timeout=120).stdout.splitlines() if ' ' in l]
+              for job, key in room: fire('smc-edge-signals', 'room.yml', {'job': job, 'key': key, 'mode': 'live'}, os.environ['GH_TOKEN'])
+          except Exception as ex: print('room check failed:', ex)
+          if not (sig or con or fc or room): print('nothing due at', uk.strftime('%a %H:%M UK'))
           PY
