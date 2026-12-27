@@ -3,7 +3,7 @@
 #   news     : 20 minutes before HIGH impact news, USD EUR GBP JPY only
 #   breaking : big breaking news only (war, oil, tariffs, surprise rate moves). Two different publishers must carry it, max 2 a day, same topic once a day
 #   sat      : Saturday 12:00 UK, one of 12 posts / polls, in order, so nothing repeats for 12 weeks
-#   sunday   : Sunday 18:00 UK, weekly outlook (2 charts) + DWY breakdown, from room/sunday/<date>/ ; no folder for that date = nothing is sent
+#   sunday   : Sunday 18:00 UK, weekly outlook (2 charts) + DWY breakdown, written by room/sunday.py, fully automatic
 import sys, os, re, json, time, html, datetime as dt, urllib.request, urllib.parse, uuid
 from zoneinfo import ZoneInfo
 UK = ZoneInfo('Europe/London'); HERE = os.path.dirname(os.path.abspath(__file__))
@@ -146,12 +146,7 @@ def hold(h, m):
     if s > 0: time.sleep(s)
 # ---------- Sunday ----------
 def job_sunday(chat, day=None):
-    p = os.path.join(HERE, 'sunday', str(day or now().date()))
-    if not os.path.exists(p + '/outlook.txt'): print('no outlook written for', p, '-> nothing sent'); return
-    if chat == ROOM: hold(18, 0)
-    a = rich(open(p + '/outlook.txt').read().strip()); im = {f'p{i}': f'{p}/{f}' for i, f in enumerate(sorted(x for x in os.listdir(p) if x.endswith('.jpg')))}
-    tg('sendMediaGroup', {'chat_id': chat, 'media': json.dumps([dict(type='photo', media='attach://' + k, **({'caption': a, 'parse_mode': 'HTML'} if i == 0 else {})) for i, k in enumerate(im)])}, im)
-    time.sleep(3); text(chat, rich(open(p + '/breakdown.txt').read().strip()))
+    import sunday; sunday.run(chat, day)   # prices, charts, words and news all made in the cloud (room/sunday.py)
 
 # ---------- what is due (used by the dispatcher every 20 minutes) ----------
 def due(t, events):
@@ -160,7 +155,8 @@ def due(t, events):
     if g and wd < 5: s = next(iter(g)); out.append(('news', s.strftime('%Y-%m-%d %H%M')))
     if wd < 5 and 6 * 60 + 30 <= m < 21 * 60: out.append(('breaking', t.strftime('%Y-%m-%d %H%M')))
     if wd == 5 and 11 * 60 + 20 <= m < 13 * 60 and t.date() >= SAT0: out.append(('sat', str(t.date())))
-    if wd == 6 and 17 * 60 + 20 <= m < 19 * 60: out.append(('sunday', str(t.date())))
+    if wd == 6 and 17 * 60 + 20 <= m < 19 * 60 and t.date() >= dt.date(2027, 1, 3):   # 27 Dec was scheduled by hand
+        out.append(('sunday', str(t.date())))
     return out
 if __name__ == '__main__':
     j = sys.argv[1]; mode = sys.argv[2] if len(sys.argv) > 2 else 'test'
