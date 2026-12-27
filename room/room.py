@@ -28,8 +28,13 @@ def tg(method, data, files=None):
         for k, p in files.items(): body += f'--{b}\r\nContent-Disposition: form-data; name="{k}"; filename="{k}.jpg"\r\nContent-Type: image/jpeg\r\n\r\n'.encode() + open(p, 'rb').read() + b'\r\n'
         body += f'--{b}--\r\n'.encode(); h = {'Content-Type': 'multipart/form-data; boundary=' + b}
     else: body = urllib.parse.urlencode(data).encode(); h = {}
-    try: r = json.loads(urllib.request.urlopen(urllib.request.Request(f'https://api.telegram.org/bot{T}/{method}', body, h), timeout=60).read())
-    except urllib.error.HTTPError as ex: sys.exit(f'telegram said no: {method} {ex.code} {ex.read()[:200]}')
+    for a in range(6):   # a connection that never opened is tried again; an answer that got lost is not, so nothing goes out twice
+        try: r = json.loads(urllib.request.urlopen(urllib.request.Request(f'https://api.telegram.org/bot{T}/{method}', body, h), timeout=60).read()); break
+        except urllib.error.HTTPError as ex:
+            if ex.code not in (429, 502, 503) or a == 5: sys.exit(f'telegram said no: {method} {ex.code} {ex.read()[:200]}')
+        except urllib.error.URLError as ex:
+            if a == 5: sys.exit(f'could not reach telegram: {method} {ex.reason}')
+        print('trying again', method); time.sleep(8 * (a + 1))
     print('sent', method); return r
 def text(chat, t, silent=False): return tg('sendMessage', {'chat_id': chat, 'text': t, 'parse_mode': 'HTML', 'disable_web_page_preview': 'true', 'disable_notification': 'true' if silent else 'false'})
 rich = lambda s: re.sub(r'\[([^\]]+)\]\((https?://[^)]+)\)', r'<a href="\2">\1</a>', re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', html.escape(s, quote=False)))
