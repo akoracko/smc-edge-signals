@@ -41,6 +41,7 @@ jobs:
         env: { TG: '${{ secrets.TG_BOT_TOKEN }}', JOB: '${{ inputs.job }}', MODE: '${{ inputs.mode }}' }
         run: |
           mkdir -p ~/.smc && umask 077 && printf '%s' "$TG" > ~/.smc/token
+          if [ "$JOB" = sunday ]; then pip install -q websocket-client playwright; for i in 1 2 3; do python3 -m playwright install --with-deps chromium > /dev/null 2>&1 && break; sleep 20; done; fi
           python3 room/room.py "$JOB" "$MODE"
       - uses: actions/cache/save@v4
         if: steps.send.outputs.posted == '1'
