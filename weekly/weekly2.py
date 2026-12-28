@@ -55,7 +55,7 @@ def wait_until(hm):
 def room(key, w, mon, mode, report):
     R = ROOMS[key]; chat = (R['chat'] or tg.CHAT) if mode == 'live' else tg.AKO
     for x in w:
-        if key == 'fs' and x['session'] == 'London' and x['asset'] == 'NAS100' and x.get('tps'): x['R'] = 1.0   # one target
+        if key == 'fs' and x['session'] == 'London' and x['asset'] == 'NAS100' and x.get('tps'): x['R'] = 1.0; x['tps'] = newcards.FullTP(1)   # one target
     tr = [x for x in w if x.get('kind')]
     errs = [x for x in w if x.get('error')]
     report += ['', f"— {R['name']} —"]

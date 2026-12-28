@@ -37,7 +37,8 @@ def fr(inner, x, y, w, h, ry=0, rz=0, seed=5, r=20, z=0, elec=1):
 def stat(x, lab, val, seed, cls=''):
     return (f'<div class="card" style="left:{x}px;top:388px;width:298px;height:150px;padding:22px 24px;z-index:4"><div style="font:800 17px Montserrat;letter-spacing:.18em;color:#9dbdb3">{lab}</div>'
             f'<div class="m {cls}" style="font-size:72px;margin-top:12px">{val}</div></div>' + el(x, 388, 298, 150, 22, seed))
-def _res(tps): return '<span class="gl">ALL 5 TPs</span>' if tps >= 5 else f'<span class="gl">TP{tps} HIT</span>'
+class FullTP(int): pass   # a trade with one target (NAS100 London): the card says FULL TP HIT, not TP1
+def _res(tps): return '<span class="gl">FULL TP HIT</span>' if isinstance(tps, FullTP) else '<span class="gl">ALL 5 TPs</span>' if tps >= 5 else f'<span class="gl">TP{tps} HIT</span>'
 def _page(body): return f'<!DOCTYPE html><html><head><meta charset="utf-8"><style>{CSS}</style></head><body>{body}</body></html>'
 def recap_html(room, rng, n, rows):
     rows = [r for r in rows if r[3] > 0]
