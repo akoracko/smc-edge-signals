@@ -24,7 +24,7 @@ def dwy_engines(mon):
     return [DWY_ENGINES[0]] + [(m, a, s, (0,)) for m, a, s, _ in DWY_ENGINES[1:]] + [(m, a, s, (1, 2, 3, 4)) for m, a, s, _ in DWY_MIX[1:]]
 FS_ENGINES = [('e6_nas_run', 'NAS100', 'New York', (0, 1, 2, 3, 4)), ('e6_gold_run', 'GOLD', 'New York', (0, 1, 2, 3, 4)),
               ('e6_gj_run', 'GBPJPY', 'London', (0, 1, 2, 3, 4))]
-FS_MIX = [('m_nas_run', 'NAS100', 'New York', _D)]
+FS_MIX = [('f_lon_run', 'NAS100', 'London', _D), ('f_nas_run', 'NAS100', 'New York', _D)]   # London (one target, 1R) on top since 29 Dec 2026
 def fs_engines(mon):
     """same switch day for Free Signals, NAS100 only (Ako 28 Dec 20:18)"""
     if mon < dt.date(2026, 12, 28): return FS_ENGINES
@@ -54,6 +54,8 @@ def wait_until(hm):
     if t > now: time.sleep((t - now).total_seconds())
 def room(key, w, mon, mode, report):
     R = ROOMS[key]; chat = (R['chat'] or tg.CHAT) if mode == 'live' else tg.AKO
+    for x in w:
+        if key == 'fs' and x['session'] == 'London' and x['asset'] == 'NAS100' and x.get('tps'): x['R'] = 1.0   # one target
     tr = [x for x in w if x.get('kind')]
     errs = [x for x in w if x.get('error')]
     report += ['', f"— {R['name']} —"]
