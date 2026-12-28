@@ -26,3 +26,43 @@ ge = os.environ.get('GITHUB_ENV')
 if ge and not os.environ.get('SMC_JOB_T0'):
     open(ge, 'a').write(f'SMC_JOB_T0={time.time() - 300:.0f}\n')
 if done == 0: print('WARNING: risk-free wording not found, caption left as it was')
+
+# TPs not being called (Ako 28 Dec). 16 TPs were missed 14 to 28 Dec: 15 from the 6-hour cut-off (fixed 25 Dec, above),
+# 1 because the price feed dropped for 40 seconds and the trade watcher crashed. From now on a dropped connection, a failed chart
+# or a failed hand-over never stops the watcher: it keeps trying and catches up from where it was. Rules, entries, stops and TPs not touched.
+def swap(f, pairs):
+    p = S / f; n = 0
+    if not p.exists(): return 0
+    s = p.read_text()
+    for a, b in pairs:
+        if s.count(a) == 1: s = s.replace(a, b); n += 1
+        else: print('WARNING: watcher fix, anchor', pairs.index((a, b)) + 1, 'not found in', f, '(count %d)' % s.count(a))
+    compile(s, f, 'exec'); p.write_text(s); return n
+try:
+    k = swap('edge_core.py', [
+        ('    for a in range(8):\n', '    for a in range(80):\n'),
+        ('            if a == 7: raise\n            time.sleep(5)\n', '            if a == 79: raise\n            time.sleep(5 if a < 8 else 20)\n'),
+        ('    for a in range(6):\n', '    for a in range(30):\n'),
+        ('a < 5:\n', 'a < 29:\n')])
+    j = swap('mgr.py', [
+        ("        B = fetch(m, script, st['t']); closed = ",
+         "        try: B = fetch(m, script, st['t'])\n"
+         "        except Exception as ex:\n"
+         "            if not live: raise\n"
+         "            print('no prices, trying again:', type(ex).__name__); B = []\n"
+         "        closed = "),
+        ("            time.sleep(30); continue\n",
+         "            if time.time() - T0 > HANDOVER_S and handover(st): res['result'] = f\"handed over (TP{tr['tps_hit']})\"; res['tps_hit'] = tr['tps_hit']; return res\n"
+         "            time.sleep(30); continue\n"),
+        ('img = m.render(', 'img = draw(m, '),
+        ("    r = m.tg('sendPhoto', data, {'photo': img})\n",
+         "    r = m.tg('sendPhoto', data, {'photo': img}) if img else m.tg('sendMessage', {'chat_id': data['chat_id'], 'text': cap, **({'reply_parameters': json.loads(data['reply_parameters'])} if reply_to else {})})\n"),
+        ('    for a in range(5):\n', '    for a in range(40):\n'),
+        ('def new_state(', "def draw(m, *a):   # a chart that won't draw never stops a TP call: 4 tries, then it goes out as text\n"
+         "    for i in range(4):\n"
+         "        try: return m.render(*a)\n"
+         "        except Exception as ex: print('chart failed', type(ex).__name__); time.sleep(10)\n"
+         "    return None\n\n\n"
+         "def new_state(")])
+    print('watcher keeps going after a drop: on (%d of 10 parts)' % (k + j))
+except Exception as ex: print('WARNING: watcher fix skipped,', type(ex).__name__, ex)
