@@ -45,6 +45,7 @@ try:
         ('    for a in range(6):\n', '    for a in range(30):\n'),
         ('a < 5:\n', 'a < 29:\n')])
     j = swap('mgr.py', [
+        ('MAX_HOPS = 40\n', 'MAX_HOPS = 200\n'),   # Ako 28 Dec: some trades run for weeks, 40 hand-overs was only about 9 days
         ("        B = fetch(m, script, st['t']); closed = ",
          "        try: B = fetch(m, script, st['t'])\n"
          "        except Exception as ex:\n"
@@ -64,5 +65,5 @@ try:
          "        except Exception as ex: print('chart failed', type(ex).__name__); time.sleep(10)\n"
          "    return None\n\n\n"
          "def new_state(")])
-    print('watcher keeps going after a drop: on (%d of 10 parts)' % (k + j))
+    print('watcher keeps going after a drop: on (%d of 11 parts)' % (k + j))
 except Exception as ex: print('WARNING: watcher fix skipped,', type(ex).__name__, ex)
