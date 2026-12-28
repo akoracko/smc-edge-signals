@@ -1,5 +1,5 @@
 """DWY Management room add-on (Ako's DWY spec, 18 Dec 2026). Loaded ONLY by signals.yml (env DWY=1), never by Free Signals.
-Adds to every signal: an entry zone (good-fill zone, no limit order), the reason for the trade, the plan, and a news warning.
+Adds to every signal: an entry zone (good-fill zone, no limit order), the plan, and a news warning (no "why" line: Ako 28 Dec).
 Adds live calls on each TP, a news alert while a trade is open, and a stop-trading-today alert after 2 losses in a session.
 Strategy rules, entries, stops and TPs are NOT changed.
 NO recommended-risk line on signals: it lives in the pinned message only (Ako 14 + 15 Dec)."""
@@ -68,7 +68,6 @@ def entry_text(cfg, side, e, sl, tps, dec, now=None):
              f"✅ ENTRY ZONE: {_f(lo, dec)} – {_f(hi, dec)}",
              "Only take it inside the zone. If price is already past it, skip this one.", '',
              f"SL: {_f(sl, dec)}", ''] + [f"TP{k+1}: {_f(v, dec)}" for k, v in enumerate(tps)] + ['',
-             f"📌 WHY: {reason(cfg, side)}",
              "🎯 PLAN: enter inside the zone, set your SL + TP5 and let it run. We'll call every move here."]
     nn = news_near(n, now or time.time(), 15, 90)
     if nn:
