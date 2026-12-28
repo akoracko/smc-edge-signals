@@ -1,5 +1,6 @@
 name: Channel backup
 # Ako 25 Dec 2026: every new post in FUNDED RAPID PASS! and JacobSMC Trading Community is forwarded into the private RP CHANNEL BACKUP channel.
+# Ako 28 Dec 2026: the same job also messages him when somebody joins (backup/joins.py). Started every 20 minutes by dispatcher.yml.
 on:
   schedule:
     - cron: '*/10 * * * *'
@@ -13,6 +14,12 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-      - name: Forward new channel posts to the backup channel
+      - uses: actions/cache/restore@v4
+        with: { path: ~/.smc/joins.json, key: 'joins-${{ github.run_id }}', restore-keys: 'joins-' }
+      - name: Forward new channel posts to the backup channel + join alerts
+        id: go
         env: { TG: '${{ secrets.TG_BOT_TOKEN }}' }
         run: python3 backup/backup.py
+      - uses: actions/cache/save@v4
+        if: always() && steps.go.outputs.joins == '1'
+        with: { path: ~/.smc/joins.json, key: 'joins-${{ github.run_id }}' }
