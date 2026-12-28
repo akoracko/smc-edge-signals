@@ -41,7 +41,7 @@ jobs:
           if sig:   # v16: pass the real session so each session has its own queue in signals.yml
               s_now = 'london' if (wd < 5 and 6*60+15 <= um < 9*60) else ('newyork' if (ny.weekday() < 5 and 8*60 <= nm < 10*60+30) else 'asia')
               fire('smc-edge-signals', 'signals.yml', {'session': s_now, 'mode': 'live', 'auto': 'true'}, os.environ['GH_TOKEN'])
-              if s_now == 'newyork': fire('smc-edge-signals', 'free_signals.yml', {'session': s_now, 'mode': 'live', 'auto': 'true'}, os.environ['GH_TOKEN'])   # JacobSMC Free Signals: NAS100 only, New York (Ako 28 Dec)
+              if s_now in ('london', 'newyork'): fire('smc-edge-signals', 'free_signals.yml', {'session': s_now, 'mode': 'live', 'auto': 'true'}, os.environ['GH_TOKEN'])   # JacobSMC Free Signals: NAS100 only, London + New York (Ako 28 Dec)
           fire('smc-edge-signals', 'channel_backup.yml', {}, os.environ['GH_TOKEN'])   # channel backup + join alerts, every time (Ako 28 Dec)
           con = (wd == 5 and 10*60 <= um < 13*60)   # weekly recap only. Sunday poll off, Saturday posts replace it (Ako 27 Dec)   # Ako 27 Dec: no more daily game plan, one weekly plan on Sunday instead
           if con: fire('smc-edge-signals', 'content.yml', {'job': 'gameplan', 'mode': 'live', 'auto': 'true'}, os.environ['GH_TOKEN'])
