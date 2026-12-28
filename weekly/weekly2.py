@@ -1,6 +1,6 @@
 """Saturday weekly posts, new RapidPass brand (Ako approved 26 Dec 2026):
   DWY MANAGEMENT        10:30 UK  weekly recap + trade of the week   (SMC Edge signals chat)
-  JACOBSMC FREE SIGNALS 10:45 UK  weekly recap + trade of the week   (NAS100 + Gold New York, GBPJPY London)
+  JACOBSMC FREE SIGNALS 10:45 UK  weekly recap + trade of the week   (NAS100 only from 29 Dec 2026)
 Recap shows winning trades only (no break-even, no stop-outs, Ako 26 Dec). The full numbers still go privately to Ako.
 The week is rebuilt by replaying the engines on real history (content pack weekstats.py), so no stored state is needed.
 Usage: weekly2.py live|test [monday YYYY-MM-DD]   (test = everything to Ako's chat, no waiting)"""
@@ -24,6 +24,16 @@ def dwy_engines(mon):
     return [DWY_ENGINES[0]] + [(m, a, s, (0,)) for m, a, s, _ in DWY_ENGINES[1:]] + [(m, a, s, (1, 2, 3, 4)) for m, a, s, _ in DWY_MIX[1:]]
 FS_ENGINES = [('e6_nas_run', 'NAS100', 'New York', (0, 1, 2, 3, 4)), ('e6_gold_run', 'GOLD', 'New York', (0, 1, 2, 3, 4)),
               ('e6_gj_run', 'GBPJPY', 'London', (0, 1, 2, 3, 4))]
+FS_MIX = [('m_nas_run', 'NAS100', 'New York', _D)]
+def fs_engines(mon):
+    """same switch day for Free Signals, NAS100 only (Ako 28 Dec 20:18)"""
+    if mon < dt.date(2026, 12, 28): return FS_ENGINES
+    if mon > dt.date(2026, 12, 28): return FS_MIX
+    return [(m, a, s, (0,)) for m, a, s, _ in FS_ENGINES] + [(m, a, s, (1, 2, 3, 4)) for m, a, s, _ in FS_MIX]
+def names(win):
+    """the markets that hit a take profit this week: 'NAS100, Gold and USDJPY'"""
+    n = list(dict.fromkeys('Gold' if x['asset'] in ('GOLD', 'XAUUSD') else x['asset'] for x in win))
+    return n[0] if len(n) == 1 else ', '.join(n[:-1]) + ' and ' + n[-1]
 ROOMS = {
     'dwy': dict(name='DWY MANAGEMENT', chat=None, at=(10, 30),
                 recap="Weekly recap 📊\n\n{tps} take profit{s} hit this week across our signals.\n\nNew week, same plan. Let's get it 🔥",
@@ -31,7 +41,7 @@ ROOMS = {
                       "Trade of the week 🏆\n\n{asset} {side} on {day}, TP{tp} hit. +${money:,} on a 400K at 1% risk.\n\nPatience, then let it run 🔥",
                       "Our trade of the week 🏆\n\n{day}'s {asset} {side} went all the way to TP{tp}. That's +${money:,} on a 400K account at 1% risk.\n\nWho caught this one? 👀"]),
     'fs': dict(name='JACOBSMC FREE SIGNALS', chat=FS_CHAT, at=(10, 45),
-               recap="Weekly recap 📊\n\n{tps} take profit{s} hit this week on NAS100, Gold and GBPJPY, all completely free.\n\nSame plan next week. See you Monday 🔥",
+               recap="Weekly recap 📊\n\n{tps} take profit{s} hit this week on {assets}, all completely free.\n\nSame plan next week. See you Monday 🔥",
                totw=["Trade of the week 🏆\n\n{day}'s {asset} {side} from the {session} session {ran} TP{tp}. On a 400K account at 1% risk, that's +${money:,}.\n\nCalled live in here, completely free 🔥"]),
 }
 DP = {'NAS100': 1, 'GER40': 1, 'JPN225': 0, 'XAUUSD': 2, 'GOLD': 2, 'GBPJPY': 3, 'GBPUSD': 5, 'USDJPY': 3, 'NZDJPY': 3, 'SPX500': 1}
@@ -56,7 +66,7 @@ def room(key, w, mon, mode, report):
     if mode == 'live': wait_until(R['at'])
     if mode == 'test': tg.text(f"TEST · {R['name']} weekly posts below (live would go to the room at {R['at'][0]}:{R['at'][1]:02d})", chat)
     newcards.recap(R['name'], rng(mon), n, rows, f'/tmp/recap_{key}.jpg')
-    tg.photo(f'/tmp/recap_{key}.jpg', R['recap'].format(tps=tps, s='' if tps == 1 else 's'), chat)
+    tg.photo(f'/tmp/recap_{key}.jpg', R['recap'].format(tps=tps, s='' if tps == 1 else 's', assets=names(win)), chat)
     best = max(win, key=lambda x: (x['tps'], x.get('R') or 0))
     if best['tps'] >= 2 and best.get('img'):
         d = dt.date.fromisoformat(best['date']); dp = DP.get(best['asset'], 2)
@@ -79,7 +89,7 @@ def run(mode, mon):
         room('dwy', weekstats.week(mon), mon, mode, report)
     except Exception as ex: report.append(f'⚠️ DWY weekly failed: {str(ex)[:200]}')
     try:
-        weekstats.ENGINES = FS_ENGINES
+        weekstats.ENGINES = fs_engines(mon)
         room('fs', weekstats.week(mon), mon, mode, report)
     except Exception as ex: report.append(f'⚠️ Free Signals weekly failed: {str(ex)[:200]}')
     try:
