@@ -1,5 +1,5 @@
 """Channel backup (Ako 25 Dec 2026): every new post in our channels is forwarded into the private RP CHANNEL BACKUP channel.
-Runs every 10 minutes from .github/workflows/channel_backup.yml with the signals bot (admin in every channel below).
+Started every 20 minutes by dispatcher.yml (.github/workflows/channel_backup.yml) with the signals bot (admin in every channel below).
 Telegram keeps new posts for the bot for 24 hours, so a late or skipped run loses nothing.
 Note: posts the bot sends itself (e.g. forwarded TPs) don't come back to it, so they aren't in the backup.
 25 Dec: the free community has "Restrict saving content" on, so Telegram refuses forwards from it. Those posts are
@@ -62,17 +62,24 @@ def resend(m, src):
     return api('sendMessage', chat_id=BACKUP, text='(post type not copied: ' + ', '.join(k for k in m if k not in ('chat', 'date', 'message_id', 'sender_chat')) + ')', **extra)
 
 
-ups = api('getUpdates', timeout=0, limit=100, allowed_updates=['channel_post'])
-if not ups.get('ok'): raise SystemExit('getUpdates failed: ' + str(ups.get('description')))
-last, n = None, 0
-for u in ups['result']:
-    last = u['update_id']
-    m = u.get('channel_post')
-    if not m or str(m['chat']['id']) not in SOURCES: continue
-    r = api('forwardMessage', chat_id=BACKUP, from_chat_id=m['chat']['id'], message_id=m['message_id'], disable_notification='true')
-    if not r.get('ok'): r = resend(m, SOURCES[str(m['chat']['id'])])   # protected channel: copy it over instead
-    n += bool(r.get('ok'))
-    print('backed up', SOURCES[str(m['chat']['id'])], m['message_id'], r.get('ok'), '' if r.get('ok') else r.get('description'), flush=True)
-    time.sleep(1)
-if last is not None: api('getUpdates', offset=last + 1, timeout=0, limit=1, allowed_updates=['channel_post'])   # mark them done
+KINDS = ['channel_post', 'chat_member']   # chat_member = somebody joined or left (join alerts, Ako 28 Dec)
+n, seen = 0, []
+for page in range(10):
+    ups = api('getUpdates', timeout=0, limit=100, allowed_updates=KINDS)
+    if not ups.get('ok'): raise SystemExit('getUpdates failed: ' + str(ups.get('description')))
+    if not ups['result']: break
+    for u in ups['result']:
+        m = u.get('channel_post')
+        if not m or str(m['chat']['id']) not in SOURCES: continue
+        r = api('forwardMessage', chat_id=BACKUP, from_chat_id=m['chat']['id'], message_id=m['message_id'], disable_notification='true')
+        if not r.get('ok'): r = resend(m, SOURCES[str(m['chat']['id'])])   # protected channel: copy it over instead
+        n += bool(r.get('ok'))
+        print('backed up', SOURCES[str(m['chat']['id'])], m['message_id'], r.get('ok'), '' if r.get('ok') else r.get('description'), flush=True)
+        time.sleep(1)
+    seen += ups['result']
+    api('getUpdates', offset=ups['result'][-1]['update_id'] + 1, timeout=0, limit=1, allowed_updates=KINDS)   # mark them done
+    if len(ups['result']) < 100: break
 print('backed up', n, 'post(s)')
+try:
+    import joins; joins.handle(api, seen)
+except Exception as ex: print('join alerts failed:', type(ex).__name__)   # never stops the backup
