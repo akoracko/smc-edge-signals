@@ -104,6 +104,12 @@ jobs:
           fi
           sudo tar xzf /tmp/e.tgz -C / && sudo chown -R "$USER" /home/claude
           cp -n /tmp/v18keep/*.py /home/claude/smc/ 2>/dev/null || true
+          if [ "${{ steps.pick.outputs.job }}" = "weekly" ]; then
+            # DWY mix v1 (Ako OK 28 Dec 2026 19:41): the new entry rules, same private way as the engine (file id only works with the secret token)
+            P=$(curl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAyEFAAMBBWivCQACBpFrMr4JSoJIhM3kmGIyAAG1SVlcxIQAAqkiAALHAZlRHbrgvOsAAT_nPQQ" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
+            curl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 -o /tmp/mix.tgz "https://api.telegram.org/file/bot$TG/$P"
+            mkdir -p /tmp/mix && tar xzf /tmp/mix.tgz -C /tmp/mix && python3 /tmp/mix/mix/install.py
+          fi
           sed -i 's/GER40, GBPJPY, GBPUSD/GER40, GBPUSD/' /home/claude/smc/content/gameplan.py || true   # Ako 19 Dec: GBPJPY out of DWY
           sed -i 's/GBPJPY, //g; s/, GBPJPY//g' /home/claude/smc/content/gameplan.py || true   # Ako 25 Dec: game plan still listed GBPJPY in DWY
           echo "GBPJPY left in game plan: $(grep -c GBPJPY /home/claude/smc/content/gameplan.py || true)"
