@@ -5,7 +5,7 @@
 import sys, os, json, glob, time, subprocess, tempfile, datetime as dt, urllib.request, urllib.parse
 from zoneinfo import ZoneInfo
 UK = ZoneInfo('Europe/London'); ROOM = os.environ.get('DAY_CHAT', '-1005637231272')
-DWY5 = {'e6jpn', 'e6ger', 'e6gu', 'e6nas', 'e6gold'}
+DWY5 = {'e6jpn', 'mger', 'muj', 'mnzj', 'mnas', 'mgold', 'mspx', 'mgerny'}   # the new DWY mix (Ako 28 Dec)
 LOOK = [
  "We're on the charts looking for London and New York trades now. If we see anything A+ we'll call it out in here",
  "London's opening and we're looking for trades from here through to New York. If something A+ shows up you'll see it in here",
@@ -92,7 +92,7 @@ def back(d):
 def look(d): return LOOK[idx(d) % len(LOOK)]
 def none(d): return NONE[idx(d) % len(NONE)].format(n=back(d))
 def quiet(rows, day):
-    """True only if all 5 markets reported for this day and none of them had a trade. Anything missing or odd = False (say nothing)."""
+    """True only if every DWY engine reported for this day and none of them had a trade. Anything missing or odd = False (say nothing)."""
     by = {}
     for k, r in rows:
         if k not in DWY5: continue   # GBPJPY = Free Signals only
