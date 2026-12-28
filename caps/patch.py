@@ -67,3 +67,13 @@ try:
          "def new_state(")])
     print('watcher keeps going after a drop: on (%d of 11 parts)' % (k + j))
 except Exception as ex: print('WARNING: watcher fix skipped,', type(ex).__name__, ex)
+
+# One-target trades (NAS100 London in Free Signals): the entry says "TP" and the call says "FULL TP HIT", not TP1 (Ako 28 Dec 22:19).
+# Only in the room that has them; trades with TP1 to TP5 keep their wording.
+if (S / 'f_lon_run.py').exists():
+    try:
+        q = swap('mgr.py', [('    cap = f"TAKE PROFIT {n} ✅🔥🔥\\n\\n" + ',
+                             '    cap = ("FULL TP HIT" if getattr(m, "CFG", {}).get("tps", 5) == 1 else f"TAKE PROFIT {n}") + " ✅🔥🔥\\n\\n" + ')]) \
+          + swap('edge_core.py', [('f"TP{n+1}: {v:.{DEC}f}"', """f"TP{n+1 if len(tps) > 1 else ''}: {v:.{DEC}f}\"""")])
+        print('full TP wording: on' if q == 2 else 'WARNING: full TP wording %d of 2' % q)
+    except Exception as ex: print('WARNING: full TP wording skipped,', type(ex).__name__, ex)
