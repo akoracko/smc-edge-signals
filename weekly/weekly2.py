@@ -14,6 +14,14 @@ FS_CHAT = '-1005667126911'
 DWY_ENGINES = [('e6_jpn_run', 'JPN225', 'Asia', (0, 1, 2, 3, 4)), ('e6_ger_run', 'GER40', 'London', (0, 1, 2, 3, 4)),
                ('e6_gu_run', 'GBPUSD', 'London', (0, 1, 2, 3, 4)), ('e6_nas_run', 'NAS100', 'New York', (0, 1, 2, 3, 4)),
                ('e6_gold_run', 'XAUUSD', 'New York', (0, 1, 2, 3, 4))]   # the live DWY line-up (signals.yml, v18)
+_D = (0, 1, 2, 3, 4)
+DWY_MIX = [('e6_jpn_run', 'JPN225', 'Asia', _D), ('m_ger_run', 'GER40', 'London', _D), ('m_uj_run', 'USDJPY', 'London', _D), ('m_nzj_run', 'NZDJPY', 'London', _D),
+           ('m_nas_run', 'NAS100', 'New York', _D), ('m_gold_run', 'XAUUSD', 'New York', _D), ('m_spx_run', 'SPX500', 'New York', _D), ('m_gerny_run', 'GER40', 'New York', _D)]
+def dwy_engines(mon):
+    """the DWY mix went live Tue 29 Dec 2026: that Monday still counts with the old line-up"""
+    if mon < dt.date(2026, 12, 28): return DWY_ENGINES
+    if mon > dt.date(2026, 12, 28): return DWY_MIX
+    return [DWY_ENGINES[0]] + [(m, a, s, (0,)) for m, a, s, _ in DWY_ENGINES[1:]] + [(m, a, s, (1, 2, 3, 4)) for m, a, s, _ in DWY_MIX[1:]]
 FS_ENGINES = [('e6_nas_run', 'NAS100', 'New York', (0, 1, 2, 3, 4)), ('e6_gold_run', 'GOLD', 'New York', (0, 1, 2, 3, 4)),
               ('e6_gj_run', 'GBPJPY', 'London', (0, 1, 2, 3, 4))]
 ROOMS = {
@@ -26,7 +34,7 @@ ROOMS = {
                recap="Weekly recap 📊\n\n{tps} take profit{s} hit this week on NAS100, Gold and GBPJPY, all completely free.\n\nSame plan next week. See you Monday 🔥",
                totw=["Trade of the week 🏆\n\n{day}'s {asset} {side} from the {session} session {ran} TP{tp}. On a 400K account at 1% risk, that's +${money:,}.\n\nCalled live in here, completely free 🔥"]),
 }
-DP = {'NAS100': 1, 'GER40': 1, 'JPN225': 0, 'XAUUSD': 2, 'GOLD': 2, 'GBPJPY': 3, 'GBPUSD': 5}
+DP = {'NAS100': 1, 'GER40': 1, 'JPN225': 0, 'XAUUSD': 2, 'GOLD': 2, 'GBPJPY': 3, 'GBPUSD': 5, 'USDJPY': 3, 'NZDJPY': 3, 'SPX500': 1}
 def monday_of(d): return d - dt.timedelta(days=d.weekday())
 def rng(mon):
     f = mon + dt.timedelta(days=4)
@@ -67,7 +75,7 @@ def room(key, w, mon, mode, report):
 def run(mode, mon):
     report = [f"WEEKLY POSTS REPORT ({mon.day} {mon.strftime('%b')}) · mode {mode}"]
     try:
-        weekstats.ENGINES = DWY_ENGINES
+        weekstats.ENGINES = dwy_engines(mon)
         room('dwy', weekstats.week(mon), mon, mode, report)
     except Exception as ex: report.append(f'⚠️ DWY weekly failed: {str(ex)[:200]}')
     try:
