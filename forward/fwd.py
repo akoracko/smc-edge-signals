@@ -22,7 +22,7 @@ def wrap(tg):
         try:
             d = data or {}
             txt = re.sub(r'<[^>]+>', '', str(d.get('caption') or d.get('text') or ''))
-            if method in ('sendPhoto', 'sendMessage') and str(d.get('chat_id')) == FROM and re.match(r'\s*TAKE PROFIT [1-5]\b', txt) and r.get('ok'):
+            if method in ('sendPhoto', 'sendMessage') and str(d.get('chat_id')) == FROM and re.match(r'\s*(?:TAKE PROFIT [1-5]|FULL TP HIT)\b', txt) and r.get('ok'):
                 mid = r['result']['message_id']
                 if mid not in SEEN:
                     SEEN.add(mid)
