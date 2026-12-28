@@ -9,7 +9,8 @@ from zoneinfo import ZoneInfo
 UK = ZoneInfo('Europe/London')
 ZONE_R = 0.1          # entry zone = entry .. entry + 0.1R against you (Monte Carlo: fills worse than ~0.1R cut payout odds hard)
 MAX_LOSSES = 2        # stop trading today after 2 losses in one session
-CCY = {'GER40': ('EUR',), 'GBPJPY': ('GBP', 'JPY'), 'GBPUSD': ('GBP', 'USD'), 'XAUUSD': ('USD',), 'NAS100': ('USD',), 'JPN225': ('JPY',)}
+CCY = {'GER40': ('EUR',), 'GBPJPY': ('GBP', 'JPY'), 'GBPUSD': ('GBP', 'USD'), 'XAUUSD': ('USD',), 'NAS100': ('USD',), 'JPN225': ('JPY',),
+       'SPX500': ('USD',), 'USDJPY': ('USD', 'JPY'), 'NZDJPY': ('NZD', 'JPY')}
 FEED = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json'
 D = os.path.expanduser('~/.smc')
 
