@@ -1,0 +1,27 @@
+name: Engine pack id
+
+# Manual only. Takes ONE file already posted in RP POSTS PREVIEW, keeps a silent copy in the bot's own chat and prints its file id
+# (the id only works together with the secret bot token). Posts nowhere else.
+on:
+  workflow_dispatch:
+    inputs:
+      message_id:
+        description: 'message number in RP POSTS PREVIEW'
+        required: true
+
+permissions: { contents: read }
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - env: { TG: '${{ secrets.TG_BOT_TOKEN }}', MID: '${{ inputs.message_id }}' }
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.parse, urllib.request
+          d = urllib.parse.urlencode({'chat_id': '7798538959', 'from_chat_id': '-1004385713929', 'message_id': int(os.environ['MID']), 'disable_notification': 'true'}).encode()
+          try: r = json.loads(urllib.request.urlopen('https://api.telegram.org/bot' + os.environ['TG'] + '/forwardMessage', d, timeout=30).read())['result']
+          except urllib.error.HTTPError as ex: raise SystemExit('refused: ' + json.loads(ex.read()).get('description', ''))
+          f = r['document']; print('file', f['file_name'], f['file_size'], 'id', f['file_id'])
+          PY
