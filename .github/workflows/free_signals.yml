@@ -47,14 +47,14 @@ concurrency:   # one queue per session, so a long London trade never blocks New 
 
 permissions:
   actions: write   # v16: an engine hands an open trade over to a fresh run before GitHub's 6-hour limit
-  contents: read
+  contents: write   # the forward counter lives on the "state" branch
 
 jobs:
   run:
     runs-on: ubuntu-latest
     env:
       SIGNALS_CHAT_ID: '-1005667126911'   # JacobSMC Free Signals: NAS100 only (London + New York). Gold + GBPJPY out: Ako 28 Dec 20:18, so DWY stays clearly better. Fork of signals.yml.
-      FORWARD_TPS_TO: '-1003865593821,-1004381561004'   # every TAKE PROFIT is forwarded (+ Fast Pass CTA reply) to FUNDED RAPID PASS! and JacobSMC Trading Community. Live 25 Dec (Ako's go).
+      FORWARD_TPS_TO: '-1003865593821,-1004381561004'   # only the best TPs are forwarded, max one a day per channel (Ako 29 Dec), rules in forward/fwd.py
     timeout-minutes: 360
     steps:
       - name: Pick the session (local-clock guard)
@@ -156,7 +156,7 @@ jobs:
         continue-on-error: true   # captions can never block a signal
         run: curl -fsSL --retry 5 https://raw.githubusercontent.com/akoracko/smc-edge-signals/main/caps/patch.py -o /tmp/caps.py && python3 /tmp/caps.py
 
-      - name: Forward every take profit (Ako 24 Dec)
+      - name: Forward the best take profits (Ako 24 + 29 Dec)
         if: steps.pick.outputs.session != ''
         continue-on-error: true   # forwarding can never block a signal
         run: mkdir -p /tmp/fwd && for f in fwd.py patch.py; do curl -fsSL --retry 5 https://raw.githubusercontent.com/akoracko/smc-edge-signals/main/forward/$f -o /tmp/fwd/$f; done && python3 /tmp/fwd/patch.py
