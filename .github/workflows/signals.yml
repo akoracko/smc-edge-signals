@@ -80,6 +80,9 @@ jobs:
               um = uk.hour * 60 + uk.minute; nm = ny.hour * 60 + ny.minute
               if uk.weekday() < 5 and 6*60+15 <= um < 9*60: sess = 'london'
               elif ny.weekday() < 5 and 8*60 <= nm < 10*60+30: sess = 'newyork'
+          # 29 Dec: GitHub fired a London timer hours late, in New York time, and it ran next to the real session (every post would have gone out twice).
+          # A timer may now only start its own session, so both always share one queue.
+          if s and sess and sess != ('london' if ' 4,5,6 ' in s or ' 5,6,7 ' in s else 'newyork'): sess = ''
           # DEDUPE: if another run of this workflow already started this session's live step in the last 3h, skip.
           if sess in ('asia', 'newyork', 'london') and mode == 'live':
               import json, urllib.request
