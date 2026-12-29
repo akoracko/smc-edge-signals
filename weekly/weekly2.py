@@ -17,11 +17,29 @@ DWY_ENGINES = [('e6_jpn_run', 'JPN225', 'Asia', (0, 1, 2, 3, 4)), ('e6_ger_run',
 _D = (0, 1, 2, 3, 4)
 DWY_MIX = [('e6_jpn_run', 'JPN225', 'Asia', _D), ('m_ger_run', 'GER40', 'London', _D), ('m_uj_run', 'USDJPY', 'London', _D), ('m_nzj_run', 'NZDJPY', 'London', _D),
            ('m_nas_run', 'NAS100', 'New York', _D), ('m_gold_run', 'XAUUSD', 'New York', _D), ('m_spx_run', 'SPX500', 'New York', _D), ('m_gerny_run', 'GER40', 'New York', _D)]
+DWY_MAX2 = [('d_ger_run', 'GER40', 'London', _D), ('d_nas_run', 'NAS100', 'New York', _D), ('d_gold_run', 'XAUUSD', 'New York', _D), ('d_gerny_run', 'GER40', 'New York', _D)]
+CAP0 = dt.date(2026, 12, 29)   # from New York that day: Gold, GER40 and NASDAQ only, never more than 2 trades open (Ako 29 Dec 2026)
 def dwy_engines(mon):
-    """the DWY mix went live Tue 29 Dec 2026: that Monday still counts with the old line-up"""
+    """old line-up up to Mon 28 Dec, the mix in London on Tue 29 Dec, the 3 markets from New York that day"""
     if mon < dt.date(2026, 12, 28): return DWY_ENGINES
-    if mon > dt.date(2026, 12, 28): return DWY_MIX
-    return [DWY_ENGINES[0]] + [(m, a, s, (0,)) for m, a, s, _ in DWY_ENGINES[1:]] + [(m, a, s, (1, 2, 3, 4)) for m, a, s, _ in DWY_MIX[1:]]
+    if mon > dt.date(2026, 12, 28): return DWY_MAX2
+    return [DWY_ENGINES[0][:3] + ((0, 1),)] + [(m, a, s, (0,)) for m, a, s, _ in DWY_ENGINES[1:]] + [(m, a, s, (1,)) for m, a, s, _ in DWY_MIX if s == 'London'] + [(m, a, s, (2, 3, 4) if s == 'London' else (1, 2, 3, 4)) for m, a, s, _ in DWY_MAX2]
+def posted_only(w):
+    """the replay finds every setup. Only the ones that really went out (the room's own list) may be in the recap"""
+    if not any(x.get('kind') and dt.date.fromisoformat(x['date']) >= CAP0 for x in w): return w
+    import importlib
+    D = importlib.import_module('d_nas_run'); L = None
+    for a in range(6):
+        try: L = D._read()[1]; break
+        except Exception:
+            if a == 5: raise
+            time.sleep(10)
+    def went(x):
+        d = dt.date.fromisoformat(x['date'])
+        return d < CAP0 or (d == CAP0 and x['session'] != 'New York') or any(q[0] == x['asset'] and q[1] == x['side'] and abs(q[2] - float(x['entry'])) <= abs(q[2] - q[3]) * 0.1
+                               and abs((dt.datetime.fromtimestamp(q[4], UK).date() - d).days) <= 1 for q in L)
+    out = [x for x in w if not x.get('kind') or went(x)]
+    print('setups found', len([x for x in w if x.get('kind')]), '· really posted', len([x for x in out if x.get('kind')])); return out
 FS_ENGINES = [('e6_nas_run', 'NAS100', 'New York', (0, 1, 2, 3, 4)), ('e6_gold_run', 'GOLD', 'New York', (0, 1, 2, 3, 4)),
               ('e6_gj_run', 'GBPJPY', 'London', (0, 1, 2, 3, 4))]
 FS_MIX = [('f_lon_run', 'NAS100', 'London', _D), ('f_nas_run', 'NAS100', 'New York', _D)]   # London (one target, 1R) on top since 29 Dec 2026
@@ -88,7 +106,7 @@ def run(mode, mon):
     report = [f"WEEKLY POSTS REPORT ({mon.day} {mon.strftime('%b')}) · mode {mode}"]
     try:
         weekstats.ENGINES = dwy_engines(mon)
-        room('dwy', weekstats.week(mon), mon, mode, report)
+        room('dwy', posted_only(weekstats.week(mon)), mon, mode, report)
     except Exception as ex: report.append(f'⚠️ DWY weekly failed: {str(ex)[:200]}')
     try:
         weekstats.ENGINES = fs_engines(mon)
