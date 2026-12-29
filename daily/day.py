@@ -1,11 +1,11 @@
 # DWY MANAGEMENT daily messages (Ako 27 Dec 2026): never more than these 2 a day.
 #   look : 07:00 UK, London open, "we're looking for trades"
-#   none : after New York is done, "no trades today", only if Asia + London + New York ALL had nothing
+#   none : after New York is done, "no trades today", only if London + New York BOTH had nothing
 # Nothing goes out on days when every market is closed. Lines rotate, no emojis.
 import sys, os, json, glob, time, subprocess, tempfile, datetime as dt, urllib.request, urllib.parse
 from zoneinfo import ZoneInfo
 UK = ZoneInfo('Europe/London'); ROOM = os.environ.get('DAY_CHAT', '-1005637231272')
-DWY5 = {'e6jpn', 'mger', 'muj', 'mnzj', 'mnas', 'mgold', 'mspx', 'mgerny'}   # the new DWY mix (Ako 28 Dec)
+DWY5 = {'dger', 'dnas', 'dgold', 'dgerny'}   # Gold, GER40 and NASDAQ only (Ako 29 Dec)
 LOOK = [
  "We're on the charts looking for London and New York trades now. If we see anything A+ we'll call it out in here",
  "London's opening and we're looking for trades from here through to New York. If something A+ shows up you'll see it in here",
@@ -120,7 +120,7 @@ def main_none():
     since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=26)).strftime('%Y-%m-%dT%H:%M:%SZ')
     a = json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/actions/artifacts?per_page=100']))['artifacts']
     for x in a:
-        if x['name'].startswith(('result-asia-','result-london-')) and x['created_at'] >= since and not x['expired']:
+        if x['name'].startswith(('result-london-',)) and x['created_at'] >= since and not x['expired']:
             t = tempfile.mkdtemp(); subprocess.run(['gh','run','download',str(x['workflow_run']['id']),'-R',repo,'-n',x['name'],'-D',t], check=True); rows += rows_from(t)
     print([(k, r.get('date'), r.get('result'), bool(r.get('signal'))) for k, r in rows])
     if quiet(rows, d): send(none(d))
