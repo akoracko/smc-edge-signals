@@ -37,9 +37,9 @@ jobs:
                   headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json'})
               try: print(repo, wf, urllib.request.urlopen(req, timeout=30).status)
               except Exception as ex: print(repo, wf, 'FAILED', ex)
-          sig = (wd < 5 and 6*60+15 <= um < 9*60) or (ny.weekday() < 5 and 8*60 <= nm < 10*60+30) or ((wd < 4 or wd == 6) and 23*60 <= um < 23*60+50)   # v18: Sunday night = Tokyo Monday; late start covers the Tokyo window
+          sig = (wd < 5 and 6*60+15 <= um < 9*60) or (ny.weekday() < 5 and 8*60 <= nm < 10*60+30)   # no Asia session since 30 Dec 2026 (Ako OK 29 Dec)
           if sig:   # v16: pass the real session so each session has its own queue in signals.yml
-              s_now = 'london' if (wd < 5 and 6*60+15 <= um < 9*60) else ('newyork' if (ny.weekday() < 5 and 8*60 <= nm < 10*60+30) else 'asia')
+              s_now = 'london' if (wd < 5 and 6*60+15 <= um < 9*60) else 'newyork'
               fire('smc-edge-signals', 'signals.yml', {'session': s_now, 'mode': 'live', 'auto': 'true'}, os.environ['GH_TOKEN'])
               if s_now in ('london', 'newyork'): fire('smc-edge-signals', 'free_signals.yml', {'session': s_now, 'mode': 'live', 'auto': 'true'}, os.environ['GH_TOKEN'])   # JacobSMC Free Signals: NAS100 only, London + New York (Ako 28 Dec)
           fire('smc-edge-signals', 'channel_backup.yml', {}, os.environ['GH_TOKEN'])   # channel backup + join alerts, every time (Ako 28 Dec)

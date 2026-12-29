@@ -5,9 +5,9 @@ name: SMC Edge signals
 # PROFITS PROTECTED wording, one message per TP, GER40 30-min range, Gold London off while gold's 200-day average falls,
 # Gold Tokyo paused -> Gold Asia NY carry. Sessions run side by side (one concurrency group per session).
 # The strategy engine is NOT in this repo: it is downloaded at run time from Telegram with the secret bot token.
-#   ASIA     JPN225 Tokyo open (Sun–Thu nights UK = Mon–Fri Tokyo)
-#   LONDON   GER40 + USDJPY (07:00 UK) and NZDJPY (09:00 UK), side by side, Mon–Fri   (DWY mix, from Tue 29 Dec 2026)
-#   NEW YORK SPX500 (8:00 NY), NAS100 + Gold + GER40 (9:30 NY), side by side, Mon–Fri
+# From New York, Tue 29 Dec 2026 (Ako OK 29 Dec 13:07, live now 13:20): Gold, GER40 and NASDAQ only, never more than 2 trades open, never 2 in one market. No Asia session.
+#   LONDON   GER40 (07:00 UK), Mon–Fri
+#   NEW YORK NAS100 + Gold + GER40 (9:30 NY), side by side, Mon–Fri
 # Started every 20 min by dispatcher.yml (outside timer, auto=true), crons below = backup; the "pick" step reads the local clock at the moment the run
 # starts (London 06:15-09:00 UK, New York 08:00-10:30 NY, Asia 23:00-23:50 UK Sun-Thu). The first run in the window starts the
 # session; later runs queue (one workflow at a time) and the dedupe skips them. Engines wait for their own ranges.
@@ -20,7 +20,6 @@ on:
     - cron: '0,20 5,6,7 * * 1-5' # LONDON
     - cron: '40 11,12,13 * * 1-5'  # NEW YORK window (NY 08:00-10:30)
     - cron: '0,20 12,13,14 * * 1-5' # NEW YORK
-    - cron: '0,20,40 22,23 * * 0-4'  # ASIA window (UK 23:00-23:50, Sun-Thu nights)
   workflow_dispatch:
     inputs:
       session:
@@ -46,13 +45,14 @@ concurrency:   # one queue per session, so a long London trade never blocks New 
 
 permissions:
   actions: write   # v16: an engine hands an open trade over to a fresh run before GitHub's 6-hour limit
-  contents: read
+  contents: write  # the list of open trades (dwy_open.txt, encrypted) on the state branch
 
 jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
+      CAP_START: '2026-12-29'   # first day of the max 2 open trades (older trades don't count, Ako 29 Dec 13:20)
       DWY: '1'   # DWY Management room upgrades (dwy/dwy.py): entry zone + limit, risk, reason, plan, news alerts, TP calls, stop-trading-today
     steps:
       - uses: actions/checkout@v4
@@ -80,7 +80,6 @@ jobs:
               um = uk.hour * 60 + uk.minute; nm = ny.hour * 60 + ny.minute
               if uk.weekday() < 5 and 6*60+15 <= um < 9*60: sess = 'london'
               elif ny.weekday() < 5 and 8*60 <= nm < 10*60+30: sess = 'newyork'
-              elif (uk.weekday() < 4 or uk.weekday() == 6) and 23*60 <= um < 23*60+50: sess = 'asia'   # v18: late start so the 6h job covers the whole Tokyo entry window
           # DEDUPE: if another run of this workflow already started this session's live step in the last 3h, skip.
           if sess in ('asia', 'newyork', 'london') and mode == 'live':
               import json, urllib.request
@@ -94,7 +93,7 @@ jobs:
                       if str(r['id']) == os.environ['RUN_ID']: continue
                       for j in get(r['jobs_url'])['jobs']:
                           for st in j.get('steps', []):
-                              if st['name'].startswith(STEP) and st.get('conclusion') != 'skipped' and st.get('status') in ('in_progress', 'completed'):
+                              if st['name'].startswith(STEP) and st.get('conclusion') not in ('skipped', 'cancelled') and st.get('status') in ('in_progress', 'completed'):
                                   sess = ''
               except Exception as ex:
                   import sys; print('dedupe check failed:', ex, file=sys.stderr)
@@ -116,7 +115,7 @@ jobs:
           curl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 -o /tmp/e.tgz "https://api.telegram.org/file/bot$TG/$P"
           sudo tar xzf /tmp/e.tgz -C / && sudo chown -R "$USER" /home/claude
           # DWY mix v1 (Ako OK 28 Dec 2026 19:41): the new entry rules, same private way as the engine (file id only works with the secret token)
-          P=$(curl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAyEFAAMBBWivCQACBpFrMr4JSoJIhM3kmGIyAAG1SVlcxIQAAqkiAALHAZlRHbrgvOsAAT_nPQQ" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
+          P=$(curl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAyEFAAMBBWivCQACBrJrM7GWQ9mQhvLYkwABx2KlIBgYEuUAAs4gAALOuqBR0AcdJE2tcWg9BA" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
           curl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 -o /tmp/mix.tgz "https://api.telegram.org/file/bot$TG/$P"
           mkdir -p /tmp/mix && tar xzf /tmp/mix.tgz -C /tmp/mix && python3 /tmp/mix/mix/install.py
           python3 - <<'PY' # Ako 14 Dec: NO recommended-risk line on any signal (all engine files, logged)
@@ -142,7 +141,7 @@ jobs:
           print('hype lines fixed in', n, 'file(s); old lines left in:', left or 'none')
           PY
           ls /home/claude/smc/edge_core.py /home/claude/smc/e6_jpn_run.py /home/claude/smc/e6_ger_run.py /home/claude/smc/e6_gj_run.py /home/claude/smc/e6_gu_run.py /home/claude/smc/e6_nas_run.py /home/claude/smc/e6_gold_run.py /home/claude/smc/mgr.py
-          ls /home/claude/smc/edge_mix.py /home/claude/smc/m_{ger,uj,nzj,nas,gold,spx,gerny}_run.py
+          ls /home/claude/smc/edge_mix.py /home/claude/smc/m_{ger,uj,nzj,nas,gold,spx,gerny}_run.py /home/claude/smc/edge_dwy.py /home/claude/smc/d_{ger,nas,gold,gerny}_run.py
           pip install -q websocket-client playwright
           python3 -m playwright install --with-deps chromium > /dev/null
 
@@ -160,59 +159,51 @@ jobs:
         continue-on-error: true   # captions can never block a signal
         run: python3 caps/patch.py
 
+      - name: Trade names on every TP + closed message (Ako 29 Dec)
+        if: steps.pick.outputs.session != ''
+        continue-on-error: true   # captions can never block a signal
+        run: python3 dwy/names.py
+
       - name: Check (data + charts for every market, posts nothing)
         if: steps.pick.outputs.session != '' && steps.pick.outputs.mode == 'check'
+        env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           cd /home/claude/smc && python3 - <<'PY'
           import sys, importlib.util
           sys.path.insert(0, '/home/claude/smc')
-          for name in ('e6_jpn_run', 'm_ger_run', 'm_uj_run', 'm_nzj_run', 'm_nas_run', 'm_gold_run', 'm_spx_run', 'm_gerny_run'):
+          for name in ('d_ger_run', 'd_nas_run', 'd_gold_run', 'd_gerny_run'):
               spec = importlib.util.spec_from_file_location(name, f'/home/claude/smc/{name}.py'); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
               B = m.bars('5', 400); k = len(B) - 15; e = B[k][4]; risk = abs(B[k][2] - B[k][3]) or 1
               out = m.render(B, k, len(B) - 1, e, e - risk, e + 5 * risk, f'/tmp/check_{name}.png')
               print(name, 'bars', len(B), 'last', B[-1], 'chart', out)
+          L = m._read()[1]; print('open-trade list readable:', len(L), 'on it')
           PY
           ls -la /tmp/check_* || true
 
-      - name: Run ASIA (JPN225 Tokyo open)
-        if: steps.pick.outputs.session == 'asia' && steps.pick.outputs.mode == 'live'
-        id: asia
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          cd /home/claude/smc
-          python3 e6_jpn_run.py live > /tmp/asia_jpn.log 2>&1 || echo "JPN225 engine exited with an error"
-          tail -n 3 /tmp/asia_*.log
-
-      - name: Run NEW YORK (NAS100 + Gold + SPX500 + GER40, side by side)
+      - name: Run NEW YORK (NAS100 + Gold + GER40, side by side)
         if: steps.pick.outputs.session == 'newyork' && steps.pick.outputs.mode == 'live'
         id: newyork
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           cd /home/claude/smc
-          python3 m_nas_run.py live   > /tmp/ny_nas.log 2>&1 & P1=$!
-          python3 m_gold_run.py live  > /tmp/ny_gold.log 2>&1 & P2=$!
-          python3 m_spx_run.py live   > /tmp/ny_spx.log 2>&1 & P3=$!
-          python3 m_gerny_run.py live > /tmp/ny_ger.log 2>&1 & P4=$!
+          python3 d_nas_run.py live   > /tmp/ny_nas.log 2>&1 & P1=$!
+          python3 d_gold_run.py live  > /tmp/ny_gold.log 2>&1 & P2=$!
+          python3 d_gerny_run.py live > /tmp/ny_ger.log 2>&1 & P4=$!
           wait $P1 || echo "NAS100 engine exited with an error"
           wait $P2 || echo "Gold engine exited with an error"
-          wait $P3 || echo "SPX500 engine exited with an error"
           wait $P4 || echo "GER40 engine exited with an error"
           tail -n 3 /tmp/ny_*.log
 
-      - name: Run LONDON (GER40 + USDJPY + NZDJPY, side by side; GBPUSD out, Ako 28 Dec)
+      - name: Run LONDON (GER40)
         if: steps.pick.outputs.session == 'london' && steps.pick.outputs.mode == 'live'
         id: london
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           cd /home/claude/smc
           python3 "$GITHUB_WORKSPACE/daily/day.py" look > /tmp/london_look.log 2>&1 & P0=$!   # Ako 27 Dec: 07:00 'looking for trades', next to the engines so it can't slow them down
-          python3 m_ger_run.py live > /tmp/london_ger.log 2>&1 & P1=$!
-          python3 m_uj_run.py live  > /tmp/london_uj.log 2>&1 & P2=$!
-          python3 m_nzj_run.py live > /tmp/london_nzj.log 2>&1 & P3=$!
+          python3 d_ger_run.py live > /tmp/london_ger.log 2>&1 & P1=$!
           wait $P0 || echo "looking message failed"
           wait $P1 || echo "GER40 engine exited with an error"
-          wait $P2 || echo "USDJPY engine exited with an error"
-          wait $P3 || echo "NZDJPY engine exited with an error"
           tail -n 3 /tmp/london_*.log
 
       - name: Resume a trade handed over by an earlier run (watch to TP5 / original stop)
@@ -220,7 +211,7 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}', RESUME: '${{ inputs.resume }}' }
         run: python3 /home/claude/smc/mgr.py resume "$RESUME"
 
-      - name: No trades today (Ako 27 Dec - once a DAY, after New York, only if Asia + London + New York all had nothing)
+      - name: No trades today (Ako 27 Dec - once a DAY, after New York, only if London + New York both had nothing)
         if: steps.pick.outputs.session == 'newyork' && steps.pick.outputs.mode == 'live' && always()
         env: { GH_TOKEN: '${{ github.token }}' }
         run: python3 "$GITHUB_WORKSPACE/daily/day.py" none || echo "no-trades-today check failed, nothing sent"
@@ -233,7 +224,6 @@ jobs:
           path: |
             ~/.smc/*result_*.json
             ~/.smc/*_last.json
-            /tmp/asia_*.log
             /tmp/check_*
             /tmp/london_*.log
             /tmp/ny_*.log

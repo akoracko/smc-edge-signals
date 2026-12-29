@@ -106,7 +106,7 @@ jobs:
           cp -n /tmp/v18keep/*.py /home/claude/smc/ 2>/dev/null || true
           if [ "${{ steps.pick.outputs.job }}" = "weekly" ]; then
             # DWY mix v1 (Ako OK 28 Dec 2026 19:41): the new entry rules, same private way as the engine (file id only works with the secret token)
-            P=$(curl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAyEFAAMBBWivCQACBrBrMttkbyYvZH3Ojj0FZAjAlB-0DwACjR8AAs66mFHsjUPTJ0i6Jz0E" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
+            P=$(curl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAyEFAAMBBWivCQACBrJrM7GWQ9mQhvLYkwABx2KlIBgYEuUAAs4gAALOuqBR0AcdJE2tcWg9BA" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
             curl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 -o /tmp/mix.tgz "https://api.telegram.org/file/bot$TG/$P"
             mkdir -p /tmp/mix && tar xzf /tmp/mix.tgz -C /tmp/mix && python3 /tmp/mix/mix/install.py
           fi
@@ -123,6 +123,7 @@ jobs:
         if: steps.pick.outputs.job != ''
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}   # the DWY list of posted trades (state branch)
         run: |
           cd /home/claude/smc
           if [ "${{ steps.pick.outputs.job }}" = "weekly" ]; then python3 /home/claude/wk2/weekly2.py ${{ steps.pick.outputs.mode }}; elif [ "${{ steps.pick.outputs.job }}" = "gameplan" ]; then python3 /home/claude/wk2/gp_live.py ${{ steps.pick.outputs.mode }}; else python3 content/${{ steps.pick.outputs.job }}.py ${{ steps.pick.outputs.mode }}; fi
