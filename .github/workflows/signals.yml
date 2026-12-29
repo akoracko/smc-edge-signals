@@ -5,7 +5,7 @@ name: SMC Edge signals
 # PROFITS PROTECTED wording, one message per TP, GER40 30-min range, Gold London off while gold's 200-day average falls,
 # Gold Tokyo paused -> Gold Asia NY carry. Sessions run side by side (one concurrency group per session).
 # The strategy engine is NOT in this repo: it is downloaded at run time from Telegram with the secret bot token.
-# From New York, Tue 29 Dec 2026 (Ako OK 29 Dec 13:07, live now 13:20): Gold, GER40 and NASDAQ only, never more than 2 trades open, never 2 in one market. No Asia session.
+# From New York, Tue 29 Dec 2026 (Ako OK 29 Dec 13:07, live now 13:20): Gold, GER40 and NASDAQ only, one trade per market (max 3 open, Ako 13:39). No Asia session.
 #   LONDON   GER40 (07:00 UK), Mon–Fri
 #   NEW YORK NAS100 + Gold + GER40 (9:30 NY), side by side, Mon–Fri
 # Started every 20 min by dispatcher.yml (outside timer, auto=true), crons below = backup; the "pick" step reads the local clock at the moment the run
@@ -52,7 +52,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
-      CAP_START: '2026-12-29'   # first day of the max 2 open trades (older trades don't count, Ako 29 Dec 13:20)
+      CAP_START: '2026-12-29'   # first day of the limit (older trades don't count, Ako 29 Dec 13:20)
       DWY: '1'   # DWY Management room upgrades (dwy/dwy.py): entry zone + limit, risk, reason, plan, news alerts, TP calls, stop-trading-today
     steps:
       - uses: actions/checkout@v4
@@ -121,6 +121,7 @@ jobs:
           P=$(curl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 "https://api.telegram.org/bot$TG/getFile?file_id=BQACAgQAAyEFAAMBBWivCQACBrJrM7GWQ9mQhvLYkwABx2KlIBgYEuUAAs4gAALOuqBR0AcdJE2tcWg9BA" | python3 -c "import sys,json;print(json.load(sys.stdin)['result']['file_path'])")
           curl -s --retry 6 --retry-all-errors --retry-delay 10 --connect-timeout 30 -o /tmp/mix.tgz "https://api.telegram.org/file/bot$TG/$P"
           mkdir -p /tmp/mix && tar xzf /tmp/mix.tgz -C /tmp/mix && python3 /tmp/mix/mix/install.py
+          sed -i 's/^CAP = 2$/CAP = 3/' /home/claude/smc/edge_dwy.py; echo "trades open at most: $(grep -c '^CAP = 3$' /home/claude/smc/edge_dwy.py) x 3, one per market"   # Ako 29 Dec 13:39: one trade per market instead of max 2
           python3 - <<'PY' # Ako 14 Dec: NO recommended-risk line on any signal (all engine files, logged)
           import re, pathlib
           left = []
