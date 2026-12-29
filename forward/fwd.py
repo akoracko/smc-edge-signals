@@ -10,7 +10,7 @@ FROM = '-1005667126911'   # JacobSMC Free Signals (the ONLY room this forwards f
 SEEN = set()
 FPDM = 'https://t.me/m/EtgxRSD2ODk0'   # Fast Pass DM link
 FC = '-1004381561004'   # JacobSMC Trading Community: no link there
-FP_TPS, FC_TPS = {'3', '5', 'FULL'}, {'2', '5', 'FULL'}
+FP_TPS, FC_TPS = {'3', '5', 'FULL'}, {'1', '2', '3', '4', '5', 'FULL'}   # Ako 29 Dec 13:01: free community gets EVERY TP, no daily limit
 def _cta(lead, line): return f'\n\n<b>{lead}</b>\n<a href="{FPDM}"><b>👉🏻 {line}</b></a>'
 C1 = _cta('FOR CHALLENGE PASSING:', 'MESSAGE US NOW TO GET YOUR ACCOUNT PASSED IN 24H')
 C2 = _cta('WANT YOUR CHALLENGE PASSED?', 'MESSAGE US HERE TO GET STARTED')
@@ -40,12 +40,12 @@ FP_PLAIN = [
     '{hit}. Big congrats to everyone who took this one with us.',
     'And another one. Our signals room is eating 🔥',
 ]
-FC_LINES = [   # every 5th one says how to get them (Ako 29 Dec 11:22), the rest only gas up the signals
+FC_LINES = [   # Ako 29 Dec 13:01: the Fast Pass line is rare (1 of 15 captions, and only about half the forwards get a caption)
     'My signals have been cooking lately 🔥 Another one in the bag.',
     '{hit}. Called it, sent it, hit it.',
     'Look at that move. My signals are on FIRE right now.',
     '{hit} 🔥 If you were in this one, well done.',
-    'My signals are doing BITS right now. By the way, if you want access to them, they\'re included free when you use our Fast Pass service.',
+    'My signals are doing BITS right now 🔥',
     'And another one. My signals room is eating.',
     '{hit}. This one was too clean.',
     'Straight to target. My signals just keep delivering 🔥',
@@ -55,7 +55,7 @@ FC_LINES = [   # every 5th one says how to get them (Ako 29 Dec 11:22), the rest
     'That one was beautiful. Big congrats to everyone who took it.',
     '{hit}. The signals room is on a different level right now.',
     'Sent the entry, sent the targets, price did the rest 🔥',
-    'Another winner for the signals room. If you want in, you get access for free when you use our Fast Pass service.',
+    'Another winner for the signals room.',
 ]
 STATE_URL = 'https://api.github.com/repos/{}/contents/tp_forwards.json'
 
@@ -75,13 +75,13 @@ def _api(method, url, body=None):
     return json.loads(urllib.request.urlopen(q, timeout=20).read())
 
 
-def claim(ch, today):
+def claim(ch, today, daily=True):
     """Next caption number for this channel, or None if it already had its forward today. Two runs at once can't both win: GitHub refuses the second write."""
     try:
         url = STATE_URL.format(os.environ['GITHUB_REPOSITORY'])
         for _ in range(4):
             f = _api('GET', url + '?ref=state'); st = json.loads(base64.b64decode(f['content'])); c = st.get(ch, {'n': -1, 'day': ''})
-            if c['day'] == today: return None
+            if daily and c['day'] == today: return None
             st[ch] = {'n': c['n'] + 1, 'day': today}
             try:
                 _api('PUT', url, {'message': 'TP forward counter', 'branch': 'state', 'sha': f['sha'], 'content': base64.b64encode(json.dumps(st).encode()).decode()})
@@ -119,11 +119,11 @@ def wrap(tg):
                             try:
                                 ch = 'fc' if to == FC else 'fp'
                                 if tp not in (FC_TPS if to == FC else FP_TPS): continue
-                                n = claim(ch, today)
+                                n = claim(ch, today, daily=(ch != 'fc'))
                                 if n is None: print('TP', tp, 'not forwarded to', ch, '(already one today)', flush=True); continue
                                 f = tg('forwardMessage', {'chat_id': to, 'from_chat_id': FROM, 'message_id': mid})
                                 ok = bool(f.get('ok'))
-                                if ok:   # forwarded messages can't carry a new caption, so it goes straight under it as a reply
+                                if ok and (ch != 'fc' or n % 2 == 0):   # free community: a caption only on about half (Ako 29 Dec 13:01). Forwards can't carry a caption, so it goes under as a reply
                                     tg('sendMessage', {'chat_id': to, 'text': caption(ch, n, tp), 'parse_mode': 'HTML',
                                                        'reply_to_message_id': f['result']['message_id']})
                                 print('forwarded TP', tp, mid, 'to', to, ok, flush=True)
