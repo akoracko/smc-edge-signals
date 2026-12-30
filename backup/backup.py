@@ -62,16 +62,11 @@ def resend(m, src):
     return api('sendMessage', chat_id=BACKUP, text='(post type not copied: ' + ', '.join(k for k in m if k not in ('chat', 'date', 'message_id', 'sender_chat')) + ')', **extra)
 
 
-KINDS = ['channel_post', 'chat_member', 'edited_channel_post']   # same list as every other reader of these updates; chat_member = somebody joined or left (join alerts, Ako 28 Dec)
+KINDS = ['channel_post', 'chat_member']   # chat_member = somebody joined or left (join alerts, Ako 28 Dec)
 n, seen = 0, []
 for page in range(10):
     ups = api('getUpdates', timeout=0, limit=100, allowed_updates=KINDS)
     if not ups.get('ok'): raise SystemExit('getUpdates failed: ' + str(ups.get('description')))
-    full = len(ups['result']) == 100
-    # a fresh post from any other channel is left waiting for 10 minutes, because another job reads it too (30 Dec)
-    for i, u in enumerate(ups['result']):
-        m = u.get('channel_post') or u.get('edited_channel_post')
-        if m and str(m['chat']['id']) not in SOURCES and time.time() - max(m['date'], m.get('edit_date', 0)) < 600: ups['result'] = ups['result'][:i]; full = False; break
     if not ups['result']: break
     for u in ups['result']:
         m = u.get('channel_post')
@@ -83,7 +78,7 @@ for page in range(10):
         time.sleep(1)
     seen += ups['result']
     api('getUpdates', offset=ups['result'][-1]['update_id'] + 1, timeout=0, limit=1, allowed_updates=KINDS)   # mark them done
-    if not full: break
+    if len(ups['result']) < 100: break
 print('backed up', n, 'post(s)')
 try:
     import joins; joins.handle(api, seen)
