@@ -1,6 +1,6 @@
 """Saturday weekly posts, new RapidPass brand (Ako approved 26 Dec 2026):
   DWY MANAGEMENT        10:30 UK  weekly recap + trade of the week   (SMC Edge signals chat)
-  JACOBSMC FREE SIGNALS 10:45 UK  weekly recap + trade of the week   (NAS100 only from 29 Dec 2026)
+  JACOBSMC FREE SIGNALS 10:45 UK  weekly recap + trade of the week   (EURUSD + GBPJPY from 4 Jan 2027, fresh start: nothing posted for the week of 28 Dec)
 Recap shows winning trades only (no break-even, no stop-outs, Ako 26 Dec). The full numbers still go privately to Ako.
 The week is rebuilt by replaying the engines on real history (content pack weekstats.py), so no stored state is needed.
 Usage: weekly2.py live|test [monday YYYY-MM-DD]   (test = everything to Ako's chat, no waiting)"""
@@ -46,7 +46,7 @@ FS_MIX = [('f_lon_run', 'NAS100', 'London', _D), ('f_nas_run', 'NAS100', 'New Yo
 def fs_engines(mon):
     """same switch day for Free Signals, NAS100 only (Ako 28 Dec 20:18)"""
     if mon < dt.date(2026, 12, 28): return FS_ENGINES
-    if mon > dt.date(2026, 12, 28): return FS_MIX
+    if mon > dt.date(2026, 12, 28): return [('eu_run', 'EURUSD', 'New York', _D)]   # Ako 30 Dec 2026: EURUSD + GBPJPY only (GBPJPY comes from the feed, so it can't be replayed)
     return [(m, a, s, (0,)) for m, a, s, _ in FS_ENGINES] + [(m, a, s, (1, 2, 3, 4)) for m, a, s, _ in FS_MIX]
 def names(win):
     """the markets that hit a take profit this week: 'NAS100, Gold and USDJPY'"""
@@ -62,7 +62,7 @@ ROOMS = {
                recap="Weekly recap 📊\n\n{tps} take profit{s} hit this week on {assets}, all completely free.\n\nSame plan next week. See you Monday 🔥",
                totw=["Trade of the week 🏆\n\n{day}'s {asset} {side} from the {session} session {ran} TP{tp}. On a 400K account at 1% risk, that's +${money:,}.\n\nCalled live in here, completely free 🔥"]),
 }
-DP = {'NAS100': 1, 'GER40': 1, 'JPN225': 0, 'XAUUSD': 2, 'GOLD': 2, 'GBPJPY': 3, 'GBPUSD': 5, 'USDJPY': 3, 'NZDJPY': 3, 'SPX500': 1}
+DP = {'NAS100': 1, 'GER40': 1, 'JPN225': 0, 'XAUUSD': 2, 'GOLD': 2, 'GBPJPY': 3, 'GBPUSD': 5, 'EURUSD': 5, 'USDJPY': 3, 'NZDJPY': 3, 'SPX500': 1}
 def monday_of(d): return d - dt.timedelta(days=d.weekday())
 def rng(mon):
     f = mon + dt.timedelta(days=4)
@@ -109,8 +109,10 @@ def run(mode, mon):
         room('dwy', posted_only(weekstats.week(mon)), mon, mode, report)
     except Exception as ex: report.append(f'⚠️ DWY weekly failed: {str(ex)[:200]}')
     try:
-        weekstats.ENGINES = fs_engines(mon)
-        room('fs', weekstats.week(mon), mon, mode, report)
+        if mon == dt.date(2026, 12, 28): report += ['', '— JACOBSMC FREE SIGNALS —', 'Fresh start this week (old trades cleared) → nothing posted.']   # Ako 30 Dec
+        else:
+            weekstats.ENGINES = fs_engines(mon)
+            room('fs', weekstats.week(mon), mon, mode, report)
     except Exception as ex: report.append(f'⚠️ Free Signals weekly failed: {str(ex)[:200]}')
     try:
         import weekly; f = weekly.gh_failures()
