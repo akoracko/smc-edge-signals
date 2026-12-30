@@ -1,6 +1,6 @@
 """Saturday weekly posts, new RapidPass brand (Ako approved 26 Dec 2026):
   DWY MANAGEMENT        10:30 UK  weekly recap + trade of the week   (SMC Edge signals chat)
-  JACOBSMC FREE SIGNALS 10:45 UK  weekly recap + trade of the week   (EURUSD + GBPJPY from 4 Jan 2027, fresh start: nothing posted for the week of 28 Dec)
+  JACOBSMC FREE SIGNALS 10:45 UK  weekly recap + trade of the week   (OFF for now, Ako 30 Dec 2026 16:30: FS_ON)
 Recap shows winning trades only (no break-even, no stop-outs, Ako 26 Dec). The full numbers still go privately to Ako.
 The week is rebuilt by replaying the engines on real history (content pack weekstats.py), so no stored state is needed.
 Usage: weekly2.py live|test [monday YYYY-MM-DD]   (test = everything to Ako's chat, no waiting)"""
@@ -43,10 +43,11 @@ def posted_only(w):
 FS_ENGINES = [('e6_nas_run', 'NAS100', 'New York', (0, 1, 2, 3, 4)), ('e6_gold_run', 'GOLD', 'New York', (0, 1, 2, 3, 4)),
               ('e6_gj_run', 'GBPJPY', 'London', (0, 1, 2, 3, 4))]
 FS_MIX = [('f_lon_run', 'NAS100', 'London', _D), ('f_nas_run', 'NAS100', 'New York', _D)]   # London (one target, 1R) on top since 29 Dec 2026
+FS_ON = False   # no weekly recap in Free Signals right now (Ako 30 Dec 2026 16:30)
 def fs_engines(mon):
     """same switch day for Free Signals, NAS100 only (Ako 28 Dec 20:18)"""
     if mon < dt.date(2026, 12, 28): return FS_ENGINES
-    if mon > dt.date(2026, 12, 28): return [('eu_run', 'EURUSD', 'New York', _D)]   # Ako 30 Dec 2026: EURUSD + GBPJPY only (GBPJPY comes from the feed, so it can't be replayed)
+    if mon > dt.date(2026, 12, 28): return [('gu_run', 'GBPUSD', 'London', _D), ('eu_run', 'EURUSD', 'New York', _D)]   # Ako 30 Dec 2026: EURUSD + GBPUSD + GBPJPY only (GBPJPY comes from the feed, so it can't be replayed)
     return [(m, a, s, (0,)) for m, a, s, _ in FS_ENGINES] + [(m, a, s, (1, 2, 3, 4)) for m, a, s, _ in FS_MIX]
 def names(win):
     """the markets that hit a take profit this week: 'NAS100, Gold and USDJPY'"""
@@ -109,7 +110,7 @@ def run(mode, mon):
         room('dwy', posted_only(weekstats.week(mon)), mon, mode, report)
     except Exception as ex: report.append(f'⚠️ DWY weekly failed: {str(ex)[:200]}')
     try:
-        if mon == dt.date(2026, 12, 28): report += ['', '— JACOBSMC FREE SIGNALS —', 'Fresh start this week (old trades cleared) → nothing posted.']   # Ako 30 Dec
+        if not FS_ON: report += ['', '— JACOBSMC FREE SIGNALS —', 'Weekly recap is off.']
         else:
             weekstats.ENGINES = fs_engines(mon)
             room('fs', weekstats.week(mon), mon, mode, report)
