@@ -1,16 +1,15 @@
-"""Sends the best TAKE PROFITS from the Free Signals room on to other channels (Ako 24 + 25 Dec 2026, calmer version 29 Dec 11:05).
+"""Sends EVERY TAKE PROFIT from JacobSMC Free Signals AND DWY MANAGEMENT on to the free community and FUNDED RAPID PASS! (Ako 1 Jan 2027 17:57; before that: best TPs only, Free Signals only).
 Set by env: FORWARD_TPS_TO = channel id(s), comma separated. Empty = off. A forwarding problem can never stop or delay a signal.
 Each TP is FORWARDED (keeps "Forwarded from" = proof it was a real signal), then a short reply goes under it.
-Ako 29 Dec: not every TP, captions never the same back to back, only half of the Fast Pass ones carry a CTA, the two channels don't mirror each other.
-- FUNDED RAPID PASS!: TP3, TP5, FULL TP HIT.   - Free community: TP2, TP5, FULL TP HIT (now and again a line that they come free with Fast Pass, no link).
-- Max one a day per channel. What was last used is kept in tp_forwards.json on the "state" branch."""
+Every TP (TP1-TP5, full) from both rooms, no daily limit, in both channels. A caption reply goes under about half of them, never the same back to back;
+half of the Fast Pass captions carry a CTA. Free community: the Fast Pass line is rare, no link. What was last used is kept in tp_forwards.json on the "state" branch."""
 import os, re, functools, threading, json, base64, urllib.request, urllib.error, datetime as dt
 from zoneinfo import ZoneInfo
-FROM = '-1005667126911'   # JacobSMC Free Signals (the ONLY room this forwards from)
+FROM = {'-1005667126911', '-1005637231272'}   # JacobSMC Free Signals + DWY MANAGEMENT (Ako 1 Jan 2027: every TP from both)
 SEEN = set()
 FPDM = 'https://t.me/m/EtgxRSD2ODk0'   # Fast Pass DM link
 FC = '-1004381561004'   # JacobSMC Trading Community: no link there
-FP_TPS, FC_TPS = {'3', '5', 'FULL'}, {'1', '2', '3', '4', '5', 'FULL'}   # Ako 29 Dec 13:01: free community gets EVERY TP, no daily limit
+FP_TPS = FC_TPS = {'1', '2', '3', '4', '5', 'FULL'}   # Ako 1 Jan 2027: EVERY TP to both channels, no daily limit
 def _cta(lead, line): return f'\n\n<b>{lead}</b>\n<a href="{FPDM}"><b>👉🏻 {line}</b></a>'
 C1 = _cta('FOR CHALLENGE PASSING:', 'MESSAGE US NOW TO GET YOUR ACCOUNT PASSED IN 24H')
 C2 = _cta('WANT YOUR CHALLENGE PASSED?', 'MESSAGE US HERE TO GET STARTED')
@@ -65,8 +64,8 @@ def targets():
 
 
 def which(txt):
-    m = re.match(r'\s*(?:TAKE PROFIT ([1-5])|(FULL) TP HIT)\b', txt)
-    return (m.group(1) or m.group(2)) if m else None
+    m = re.match(r'\s*(?:TAKE PROFIT ([1-5])|(FULL) TP HIT)\b', txt) or re.match(r'\s*[A-Z0-9]+ (?:BUY|SELL): TP([1-5]) HIT\b', txt)   # 2nd = DWY: "NAS100 SELL: TP4 HIT"
+    return next(g for g in m.groups() if g) if m else None
 
 
 def _api(method, url, body=None):
@@ -94,10 +93,16 @@ def claim(ch, today, daily=True):
         return dt.date.fromisoformat(today).toordinal()
 
 
-def caption(ch, n, tp):
+DWY = '-1005637231272'
+
+
+def caption(ch, n, tp, src=''):
     hit = {'5': 'All 5 TPs hit', 'FULL': 'Full TP hit'}.get(tp, f'TP{tp} hit')
+    if src == DWY:   # DWY is the paid room, it does NOT come free with Fast Pass: plain lines only, never a free / Fast Pass claim
+        L = [x for x in (FC_LINES if ch == 'fc' else FP_PLAIN) if 'free' not in x.lower() and 'fast pass' not in x.lower()]
+        return L[n // 2 % len(L)].replace('{hit}', hit)
     if ch == 'fc': t = FC_LINES[n % len(FC_LINES)]
-    else: t = (FP_PLAIN, FP_CTA)[n % 2][n // 2 % 10]   # one without a CTA, one with, and so on = exactly half
+    else: k = n // 2; t = (FP_PLAIN, FP_CTA)[k % 2][k // 2 % 10]   # captions go on every other forward; of those, one without a CTA, one with
     return t.replace('{hit}', hit)
 
 
@@ -109,22 +114,23 @@ def wrap(tg):
             d = data or {}
             txt = re.sub(r'<[^>]+>', '', str(d.get('caption') or d.get('text') or ''))
             tp = which(txt)
-            if method in ('sendPhoto', 'sendMessage') and str(d.get('chat_id')) == FROM and tp and r.get('ok'):
+            if method in ('sendPhoto', 'sendMessage') and str(d.get('chat_id')) in FROM and tp and r.get('ok'):
                 mid = r['result']['message_id']
-                if mid not in SEEN:
-                    SEEN.add(mid)
+                src = str(d.get('chat_id'))
+                if (src, mid) not in SEEN:
+                    SEEN.add((src, mid))
                     def go():
                         today = str(dt.datetime.now(ZoneInfo('Europe/London')).date())
                         for to in targets():
                             try:
                                 ch = 'fc' if to == FC else 'fp'
                                 if tp not in (FC_TPS if to == FC else FP_TPS): continue
-                                n = claim(ch, today, daily=(ch != 'fc'))
+                                n = claim(ch, today, daily=False)
                                 if n is None: print('TP', tp, 'not forwarded to', ch, '(already one today)', flush=True); continue
-                                f = tg('forwardMessage', {'chat_id': to, 'from_chat_id': FROM, 'message_id': mid})
+                                f = tg('forwardMessage', {'chat_id': to, 'from_chat_id': src, 'message_id': mid})
                                 ok = bool(f.get('ok'))
-                                if ok and (ch != 'fc' or n % 2 == 0):   # free community: a caption only on about half (Ako 29 Dec 13:01). Forwards can't carry a caption, so it goes under as a reply
-                                    tg('sendMessage', {'chat_id': to, 'text': caption(ch, n, tp), 'parse_mode': 'HTML',
+                                if ok and n % 2 == 0:   # a caption only on about half (Ako 29 Dec 13:01, both channels since 1 Jan). Forwards can't carry a caption, so it goes under as a reply
+                                    tg('sendMessage', {'chat_id': to, 'text': caption(ch, n, tp, src), 'parse_mode': 'HTML',
                                                        'reply_to_message_id': f['result']['message_id']})
                                 print('forwarded TP', tp, mid, 'to', to, ok, flush=True)
                             except Exception as ex: print('forward failed', mid, to, type(ex).__name__, flush=True)   # never print the request: it holds the bot token
