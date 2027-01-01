@@ -53,6 +53,7 @@ jobs:
     timeout-minutes: 360
     env:
       CAP_START: '2026-12-29'   # first day of the limit (older trades don't count, Ako 29 Dec 13:20)
+      FORWARD_TPS_TO: '-1003865593821,-1004381561004'   # Ako 1 Jan 2027: EVERY DWY take profit goes to FUNDED RAPID PASS! + the free community, rules in forward/fwd.py
       DWY: '1'   # DWY Management room upgrades (dwy/dwy.py): entry zone + limit, risk, reason, plan, news alerts, TP calls, stop-trading-today
     steps:
       - uses: actions/checkout@v4
@@ -167,6 +168,11 @@ jobs:
         if: steps.pick.outputs.session != ''
         continue-on-error: true   # captions can never block a signal
         run: python3 dwy/names.py
+
+      - name: Forward every take profit (Ako 1 Jan 2027)
+        if: steps.pick.outputs.session != ''
+        continue-on-error: true   # forwarding can never block a signal
+        run: python3 forward/patch.py
 
       - name: Check (data + charts for every market, posts nothing)
         if: steps.pick.outputs.session != '' && steps.pick.outputs.mode == 'check'

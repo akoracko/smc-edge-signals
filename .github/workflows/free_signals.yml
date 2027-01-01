@@ -54,7 +54,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SIGNALS_CHAT_ID: '-1005667126911'   # JacobSMC Free Signals: EURUSD + GBPUSD + GBPJPY (Ako 30 Dec). Fork of signals.yml.
-      FORWARD_TPS_TO: '-1003865593821,-1004381561004'   # only the best TPs are forwarded, max one a day per channel (Ako 29 Dec), rules in forward/fwd.py
+      FORWARD_TPS_TO: '-1003865593821,-1004381561004'   # EVERY TP, no daily limit (Ako 1 Jan 2027), rules in forward/fwd.py
     timeout-minutes: 360
     steps:
       - name: Pick the session (local-clock guard)
