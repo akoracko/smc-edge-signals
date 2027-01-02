@@ -4,7 +4,7 @@ This repo is public: never print names, usernames or ids of members. The saved f
 import os, json, html, datetime as dt
 from zoneinfo import ZoneInfo
 UK = ZoneInfo('Europe/London')
-CHANNELS = {'-1003865593821': 'FUNDED RAPID PASS!', '-1004381561004': 'JacobSMC Trading Community'}
+CHANNELS = {'-1003865593821': 'FUNDED RAPID PASS!', '-1004381561004': 'JacobSMC Trading Community', '-1003771729652': 'PROP LIGHTSPEED'}   # Lightspeed + the capitals format: Ako 2 Jan
 JACOB = '7798538959'   # the Jacob RP account, used if the bot can't message Ako's own account
 FILE = os.path.expanduser('~/.smc/joins.json')
 IN = ('member', 'administrator', 'creator')
@@ -40,9 +40,9 @@ def members(api, ch):
 
 
 def who(u, link):
-    name = html.escape(' '.join(x for x in (u.get('first_name'), u.get('last_name')) if x) or 'Someone')
+    name = html.escape((' '.join(x for x in (u.get('first_name'), u.get('last_name')) if x) or 'Someone').upper())
     t = f'<a href="tg://user?id={u["id"]}">{name}</a>' + (f' (@{u["username"]})' if u.get('username') else '')
-    return t, (f' (link: {html.escape(link["name"])})' if link and link.get('name') else '')
+    return t, (f' (LINK: {html.escape(link["name"].upper())})' if link and link.get('name') else '')
 
 
 def handle(api, updates, now=None):
@@ -56,13 +56,14 @@ def handle(api, updates, now=None):
         c = s.setdefault('d', {}).setdefault(day, {}).setdefault(ch, [0, 0]); c[0 if b else 1] += 1; changed = True
         if b: new.setdefault(ch, []).append(who(m['new_chat_member']['user'], m.get('invite_link')))
     mon = now.date() - dt.timedelta(now.weekday())
-    if not s.get('on'):
-        t = '✅ <b>Join alerts are on</b>\n\nYou\'ll get a message here when somebody joins:\n' + '\n'.join(f'• {html.escape(n)} ({members(api, c) or "?"} members now)' for c, n in CHANNELS.items()) + '\n\nEvery Sunday at 8pm you\'ll also get the week\'s total.'
+    if not s.get('on3'):   # sent once, to confirm all three channels (Ako 2 Jan)
+        t = '✅ <b>JOIN ALERTS ARE ON FOR ALL 3 CHANNELS</b>\n\n' + '\n'.join(f'• {html.escape(n.upper())}: {members(api, c) or "?"} MEMBERS' for c, n in CHANNELS.items()) + '\n\nWHEN SOMEBODY JOINS, YOU\'LL SEE: ✅ NEW LEAD JOINED THE CHANNEL'
         k = send(api, t)
-        if k: s['on'] = now.date().isoformat(); changed = True; print('switched on, account', k)
+        if k: s['on3'] = now.date().isoformat(); s.setdefault('on', s['on3']); changed = True; print('three channels on, account', k)
     for ch, L in new.items():
-        n = members(api, ch); wk = count(s, ch, mon); tail = f'\n\nThis week: {wk} joined' + (f'\nMembers now: {n}' if n else '')
-        head = f'👋 {L[0][0]} joined <b>{html.escape(CHANNELS[ch])}</b>{L[0][1]}' if len(L) == 1 else f'👋 <b>{len(L)} people joined {html.escape(CHANNELS[ch])}</b>\n\n' + '\n'.join('• ' + x + y for x, y in L[:40]) + (f'\n• and {len(L) - 40} more' if len(L) > 40 else '')
+        n = members(api, ch); wk = count(s, ch, mon); tail = f'\n\nJOINED THIS WEEK: {wk}' + (f'\nMEMBERS NOW: {n}' if n else '')
+        nm = f'<b>{html.escape(CHANNELS[ch].upper())}</b>'
+        head = f'✅ <b>NEW LEAD JOINED THE CHANNEL</b>\n\nCHANNEL: {nm}\nNAME: {L[0][0]}{L[0][1]}' if len(L) == 1 else f'✅ <b>{len(L)} NEW LEADS JOINED THE CHANNEL</b>\n\nCHANNEL: {nm}\n' + '\n'.join('• ' + x + y for x, y in L[:40]) + (f'\n• AND {len(L) - 40} MORE' if len(L) > 40 else '')
         print('joins:', len(L), 'told account', send(api, head + tail))
     if now.weekday() == 6 and now.hour >= 20 and s.get('week') != mon.isoformat():
         t = f'📊 <b>New members this week</b> ({mon.day} {mon:%b} to {now.day} {now:%b})'
